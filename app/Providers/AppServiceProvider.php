@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Pixelforge\PixelforgeClient;
 use App\Pixelforge\WebhookSignature;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -42,6 +43,22 @@ class AppServiceProvider extends ServiceProvider
 
         // Operators only: the admin report shows every user's spend and our margins.
         Gate::define('view-admin-report', fn (User $user): bool => $user->is_admin);
+
+        $this->trustProxies();
+    }
+
+    /**
+     * Behind CapRover's nginx, which terminates TLS. Trust only the ranges it sends
+     * from, so URLs come out as https and a client cannot pick its own IP (which the
+     * rate limits key on) with a forged X-Forwarded-For.
+     */
+    protected function trustProxies(): void
+    {
+        $proxies = config('app.trusted_proxies');
+
+        if (is_string($proxies) && trim($proxies) !== '') {
+            TrustProxies::at(array_values(array_filter(array_map('trim', explode(',', $proxies)))));
+        }
     }
 
     /**

@@ -1,0 +1,31 @@
+# The CapRover CLI tars this context and uploads it before the build.
+# vendor/ and node_modules/ are installed inside the build, never copied.
+.git
+.github
+.claude
+
+# Secrets must never enter an image layer.
+.env
+.env.*
+!.env.example
+auth.json
+
+# Installed inside the build.
+vendor
+node_modules
+
+# Produced inside the build.
+public/build
+public/hot
+public/storage
+resources/js/actions
+resources/js/routes
+resources/js/wayfinder
+
+# The image creates a fresh storage skeleton.
+storage
+bootstrap/cache
+
+# Tests and local tooling are not needed at runtime.
+tests
+.phpunit.cache

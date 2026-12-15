@@ -55,6 +55,14 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     /*
+    | Proxies allowed to tell us the client's IP and scheme (X-Forwarded-*),
+    | comma-separated IPs or CIDR ranges. Behind CapRover that is its nginx on
+    | the overlay network. Unset trusts no one.
+    */
+
+    'trusted_proxies' => env('TRUSTED_PROXIES'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
