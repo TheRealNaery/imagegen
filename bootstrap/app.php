@@ -28,7 +28,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             HandleAppearance::class,
             HandleInertiaRequests::class,
-            AddLinkHeadersForPreloadedAssets::class,
+            // Capped: one Link entry per asset pushed the headers past the 4 KB that
+            // nginx (CapRover's proxy included) buffers by default, which is a 502.
+            // The page's own modulepreload tags still load every asset.
+            AddLinkHeadersForPreloadedAssets::using(10),
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
