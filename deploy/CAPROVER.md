@@ -15,8 +15,11 @@ one image, and its own Postgres.
 - Secrets live in a launch folder outside the repo (directory 700, files 600),
   never in git or chat: `APP_KEY`, the database password, the
   deployed Pixelforge key and its webhook signing secret, the reviewer password.
+- CapRover 1.14 names each swarm service after its app (`imagegen-db`, not the
+  older `srv-captain--imagegen-db`), and that name is also its hostname on
+  `captain-overlay-network`, so `DB_HOST=imagegen-db`.
 - Pick a container by its swarm service label, exactly:
-  `docker ps -q --filter status=running --filter label=com.docker.swarm.service.name=srv-captain--imagegen`.
+  `docker ps -q --filter status=running --filter label=com.docker.swarm.service.name=imagegen`.
   Never `--filter name=`, which also matches `imagegen-worker`, `imagegen-db`, ...
 - `docker exec` runs as root, the app as `www-data`. Run artisan as
   `docker exec -u www-data`, or root-owned cache files break the web process.
@@ -96,7 +99,7 @@ ONE object.
 
 `imagegen-db`: `POSTGRES_DB=imagegen`, `POSTGRES_USER=imagegen`,
 `POSTGRES_PASSWORD` (from the launch folder), and a persistent volume
-`captain--imagegen-db-data` at `/var/lib/postgresql/data`.
+`imagegen-db-data` at `/var/lib/postgresql/data`.
 
 The same values on **all three** built apps (CapRover env values are literal):
 
@@ -111,7 +114,7 @@ LOG_LEVEL=info
 TRUSTED_PROXIES=10.0.1.0/24
 SESSION_SECURE_COOKIE=true
 DB_CONNECTION=pgsql
-DB_HOST=srv-captain--imagegen-db
+DB_HOST=imagegen-db
 DB_PORT=5432
 DB_DATABASE=imagegen
 DB_USERNAME=imagegen
@@ -154,7 +157,7 @@ range keeps URLs https and stops a client from choosing its own IP with a forged
    is read from stdin, never from the command line:
 
     ```bash
-    C=$(docker ps -q --filter status=running --filter label=com.docker.swarm.service.name=srv-captain--imagegen | head -1)
+    C=$(docker ps -q --filter status=running --filter label=com.docker.swarm.service.name=imagegen | head -1)
     docker exec -i -u www-data "$C" php artisan imagegen:reviewer <email> --password-stdin < reviewer-password
     ```
 
@@ -179,7 +182,7 @@ check the tail, and keep the restore command ready.
 
 ```bash
 docker exec -u www-data "$C" php artisan migrate --pretend           # expect only the new migration's SQL
-DB=$(docker ps -q --filter status=running --filter label=com.docker.swarm.service.name=srv-captain--imagegen-db | head -1)
+DB=$(docker ps -q --filter status=running --filter label=com.docker.swarm.service.name=imagegen-db | head -1)
 ssh <host> "docker exec $DB pg_dump -U imagegen imagegen | gzip" > imagegen-$(date +%Y%m%d-%H%M).sql.gz
 gunzip -c imagegen-*.sql.gz | tail -3 | grep 'PostgreSQL database dump complete'
 # restore: gunzip -c <file> | ssh <host> "docker exec -i $DB psql -U imagegen imagegen"
