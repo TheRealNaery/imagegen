@@ -117,3 +117,28 @@ it('stops polling for this run once our own request budget is spent', function (
 it('is scheduled every minute', function () {
     $this->artisan('schedule:list')->expectsOutputToContain('pixelforge:reconcile');
 });
+
+it('survives a generation it cannot apply, and still resends stuck submissions', function () {
+    $broken = Generation::factory()->for($this->user)->create([
+        'status' => GenerationStatus::Processing, 'provider_id' => 'gen_no_usage', 'last_synced_at' => now()->subMinutes(5),
+    ]);
+    $healthy = Generation::factory()->for($this->user)->create([
+        'status' => GenerationStatus::Queued, 'provider_id' => 'gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K', 'last_synced_at' => now()->subMinutes(2),
+    ]);
+    $stuck = Generation::factory()->for($this->user)->create([
+        'status' => GenerationStatus::Pending, 'last_submit_attempt_at' => now()->subMinutes(10),
+    ]);
+    Http::fake([
+        // A success with no usage cannot be priced, so applying it throws.
+        'pixelforge.test/v1/generations/gen_no_usage' => Http::response(Pixelforge::generation('succeeded', ['id' => 'gen_no_usage', 'usage' => null])),
+        'pixelforge.test/v1/generations/gen_01JC2Z8Q4N6V0M3H7X5T9R2B1K' => Http::response(Pixelforge::generation('failed')),
+    ]);
+
+    $this->artisan('pixelforge:reconcile')->assertSuccessful();
+
+    expect($healthy->fresh()->status)->toBe(GenerationStatus::Failed)
+        ->and($broken->fresh()->status)->toBe(GenerationStatus::Processing)
+        // Moved to the back of the line, so it cannot block the others every minute.
+        ->and($broken->fresh()->last_synced_at->greaterThan(now()->subMinute()))->toBeTrue();
+    Queue::assertPushed(SubmitGenerationToPixelforge::class, fn ($job) => $job->generationId === $stuck->id);
+});

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Pixelforge\PixelforgeClient;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Http;
 use Tests\Fixtures\Pixelforge;
 
@@ -261,4 +262,14 @@ it('keeps a generation pending when it ran out of time with the outcome unknown'
     (new SubmitGenerationToPixelforge($this->generation->id))->failed(new RuntimeException('retryUntil passed'));
 
     expect($this->generation->fresh()->status)->toBe(GenerationStatus::Pending);
+});
+
+it('never runs two submissions for the same generation at once, even with several workers', function () {
+    $middleware = (new SubmitGenerationToPixelforge(42))->middleware();
+
+    expect($middleware)->toHaveCount(1)
+        ->and($middleware[0])->toBeInstanceOf(WithoutOverlapping::class)
+        ->and($middleware[0]->key)->toBe('42')
+        // Longer than the job's own timeout, so a crashed worker's lock still expires.
+        ->and($middleware[0]->expiresAfter)->toBeGreaterThan((new SubmitGenerationToPixelforge(42))->timeout);
 });

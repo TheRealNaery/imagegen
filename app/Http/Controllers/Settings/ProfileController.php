@@ -44,7 +44,7 @@ class ProfileController extends Controller
     }
 
     /**
-     * Delete the user's profile.
+     * Delete the user's profile. Billing records are kept (see User::closeAccount).
      */
     public function destroy(ProfileDeleteRequest $request): RedirectResponse
     {
@@ -52,7 +52,7 @@ class ProfileController extends Controller
 
         Auth::logout();
 
-        $user->delete();
+        $user->closeAccount();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

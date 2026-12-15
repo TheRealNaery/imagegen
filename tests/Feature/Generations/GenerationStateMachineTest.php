@@ -155,3 +155,25 @@ it('does not fail a generation that Pixelforge has already accepted', function (
     expect($this->machine->failBeforeAcceptance($this->generation, 'provider_busy', 'Busy.'))->toBe(TransitionResult::Ignored)
         ->and($this->generation->fresh()->status)->toBe(GenerationStatus::Processing);
 });
+
+it('takes Pixelforge\'s word over our own give-up, so an image it billed is charged', function () {
+    // The reconciler gave up after Pixelforge never answered; it may still have made the image.
+    $this->machine->failBeforeAcceptance($this->generation, GenerationStateMachine::GAVE_UP, 'We could not get an answer from Pixelforge.');
+
+    expect($this->machine->apply($this->generation, snapshot('succeeded')))->toBe(TransitionResult::Applied);
+
+    $generation = $this->generation->fresh();
+    expect($generation->status)->toBe(GenerationStatus::Succeeded)
+        ->and($generation->charge_nanos)->toBe(FIXTURE_PRICE)
+        ->and($generation->error_code)->toBeNull()
+        ->and($generation->error_message)->toBeNull()
+        ->and(CreditTransaction::sole()->amount_nanos)->toBe(-FIXTURE_PRICE);
+});
+
+it('does not overturn a refusal Pixelforge gave us, only our own give-up', function () {
+    $this->machine->failBeforeAcceptance($this->generation, 'content_policy_violation', 'Refused.');
+
+    expect($this->machine->apply($this->generation, snapshot('succeeded')))->toBe(TransitionResult::Ignored)
+        ->and($this->generation->fresh()->status)->toBe(GenerationStatus::Failed)
+        ->and(CreditTransaction::count())->toBe(0);
+});

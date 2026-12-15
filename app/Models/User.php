@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -73,5 +75,35 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function creditTransactions(): HasMany
     {
         return $this->hasMany(CreditTransaction::class);
+    }
+
+    /**
+     * Close the account. Someone who never generated or bought anything is deleted.
+     * Anyone else keeps their generations and ledger, because Pixelforge billed (or may
+     * still bill) for them and the admin report must keep matching its usage; only who
+     * they were is removed, and the account can no longer sign in.
+     */
+    public function closeAccount(): void
+    {
+        if (! $this->generations()->exists() && ! $this->creditTransactions()->exists()) {
+            $this->delete();
+
+            return;
+        }
+
+        DB::transaction(function () {
+            $this->passkeys()->delete();
+            $this->forceFill([
+                'name' => 'Deleted user',
+                'email' => "deleted-{$this->id}-".Str::random(12).'@deleted.invalid',
+                'password' => Str::random(64),
+                'remember_token' => null,
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+                'two_factor_confirmed_at' => null,
+                'email_verified_at' => null,
+                'is_admin' => false,
+            ])->save();
+        });
     }
 }

@@ -80,11 +80,15 @@ Rounding the range outwards matters: the maximum is what gets held from the bala
 - **Buy credits** adds a $5, $10 or $25 pack with no payment (the brief asks for a fake
   purchase). New accounts start at $0.00; the reviewer account starts with $10.
 
-**One edge, on purpose.** The charge is the actual price, not capped at the hold. With
-Pixelforge's rules the actual price can't exceed the maximum, because the rates are
-fixed when the generation is created. If Pixelforge broke that (a rate change in
-flight), the balance could dip below zero rather than us silently undercharging. The
-next generation would then be blocked until credits are added.
+**One edge, on purpose.** The charge is the actual price, not capped at the hold. The
+hold is worked out from our copy of Pixelforge's price list (cached for 10 minutes),
+but Pixelforge fixes a generation's rates only when it creates it, which can be later
+if the job waits for a free slot. If Pixelforge raised its rates in that gap, the actual
+price could pass the hold and the balance could dip below zero. We charge it anyway,
+because Pixelforge bills us the new rate and the rule is cost + 25%; capping it would
+quietly sell below cost. The ledger shows the charge, and the next generation is blocked
+until credits are added. The other choice, capping the charge at the amount shown, is a
+one-line change in the state machine if the business prefers it.
 
 ## 4. Sending a generation to Pixelforge
 
@@ -117,7 +121,8 @@ would release the hold while Pixelforge might still bill us. Only Pixelforge's o
 generation exists, a re-send with the same key gets it back as a replay. The one
 exception is a hard cap. After 20 tries in all, over more than an hour, with Pixelforge
 answering none of them, the reconciler fails it free (section 7). By then Pixelforge is
-down, not slow.
+down, not slow. Even then, if Pixelforge later reports that it made the image, that
+report wins and the user is charged (section 5).
 
 **Staying under Pixelforge's limits.** The limits are per _account_: 60 requests a
 minute, 3 generations in flight. The worker counts our own queued and processing
@@ -138,7 +143,11 @@ The create response, each webhook and each poll all go through
    Anything else is ignored. A late `generation.processing` after `generation.succeeded`
    does nothing, and so does a slow 202 that arrives after the webhook already finished
    the job.
-2. **Final is final.** Succeeded and failed never change.
+2. **Final is final.** Succeeded and failed never change, with one exception: a
+   failure that was only our own guess (the reconciler giving up on an unanswered
+   submission, `provider_unreachable`) gives way if Pixelforge later says the image
+   succeeded. Pixelforge has billed us for it then, so the user pays for it. A failure
+   Pixelforge itself reported never changes.
 3. **The row is locked** for the whole change, so two reports about the same generation
    apply one after the other, never interleaved.
 4. **Money moves once**, on the move into a final state.
@@ -185,7 +194,10 @@ Pixelforge says delivery isn't guaranteed. `pixelforge:reconcile` runs every min
   the same idempotency key.
 - After 20 tries in all it fails a generation free (`provider_unreachable`). Each
   resend reuses the key, so if Pixelforge had made the image, any one of those tries
-  would have got it back as a replay.
+  would have got it back as a replay. If a success still arrives later, it overrides
+  the give-up (section 5).
+- One generation it can't apply (say, a success with no usage) is logged and moved to
+  the back of the line. It can't stop the other polls or the resends.
 
 So the app reaches the right state with webhooks, without them, or with both, and both
 together can't charge twice.
@@ -226,6 +238,12 @@ Only admins (`users.is_admin`) can open it; everyone else gets 403.
 - Accounts come from the starter kit (Fortify). Email verification is off: this demo
   sends no mail.
 - Each user sees only their own generations and ledger.
+- **Deleting an account keeps its billing records.** Pixelforge still bills for what
+  it made, including images in flight when the account went, so the report must keep
+  seeing them. The account is anonymised instead: name, email, password, two-factor
+  and passkeys are wiped, it can't sign in, and the email is free to register again.
+  An account with no generations or purchases is simply deleted. The foreign keys
+  refuse to delete billing rows, so this can't be undone by accident.
 - Rate limits per user: 20 generations, 120 estimates and 10 credit purchases a minute.
 - CSRF on every web form; the webhook proves itself with its signature instead.
 - Inputs are validated at the edge: prompt up to 4,000 characters; size and quality
@@ -267,4 +285,5 @@ bucket.
 - **Holds are summed live.** That is cheap at this size. A busy service would keep a
   held amount on the user row, updated under the same lock.
 - **One worker.** The account allows only 3 generations in flight anyway; more workers
-  would only wait for slots.
+  would only wait for slots. Scaling out is still safe: the submit job holds a lock per
+  generation (`WithoutOverlapping`), so a resend can never race the first try.

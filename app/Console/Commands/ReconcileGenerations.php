@@ -13,6 +13,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * The safety net for webhooks that never arrive and submissions that never got an answer.
@@ -73,6 +74,13 @@ final class ReconcileGenerations extends Command
                     'provider_id' => $generation->provider_id,
                     'error' => $exception->getMessage(),
                 ]);
+            } catch (Throwable $exception) {
+                // Something about this one row is wrong (say, a success with no usage).
+                // Report it, and move it to the back of the line in its own statement
+                // (the failed apply rolled its own update back), so it cannot stop the
+                // others, or the resends below, every minute.
+                report($exception);
+                Generation::query()->whereKey($generation->getKey())->update(['last_synced_at' => now()]);
             }
         }
 
@@ -94,15 +102,15 @@ final class ReconcileGenerations extends Command
         foreach ($stuck as $generation) {
             if ($generation->submit_attempts >= SubmitGenerationToPixelforge::MAX_TOTAL_ATTEMPTS) {
                 // Pixelforge never gave a clear answer in over an hour of tries. Free the
-                // user's hold rather than retry forever. If Pixelforge did create it, the
-                // admin report shows the gap against its usage.
+                // user's hold rather than retry forever. If Pixelforge did create it after
+                // all, its success webhook still overturns this (GenerationStateMachine).
                 Log::error('Giving up on a generation Pixelforge never clearly answered for.', [
                     'generation' => $generation->ulid,
                     'attempts' => $generation->submit_attempts,
                 ]);
                 $machine->failBeforeAcceptance(
                     $generation,
-                    'provider_unreachable',
+                    GenerationStateMachine::GAVE_UP,
                     'We could not get an answer from Pixelforge for this request. You were not charged.',
                 );
                 $gaveUp++;

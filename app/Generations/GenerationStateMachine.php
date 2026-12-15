@@ -16,6 +16,8 @@ use InvalidArgumentException;
  * Rules:
  * 1. Statuses only move forward (pending < queued < processing < succeeded = failed);
  *    anything else is ignored. So a late "processing" after "succeeded" does nothing.
+ *    One exception: a failure that was only our own give-up (GAVE_UP) yields to
+ *    Pixelforge saying it succeeded, because then Pixelforge has billed it.
  * 2. The generation row is locked for the whole change, so two reports about the same
  *    generation are applied one after the other, never interleaved.
  * 3. Money is recorded once, on the move into a final status: the actual price on
@@ -23,6 +25,12 @@ use InvalidArgumentException;
  */
 final class GenerationStateMachine
 {
+    /**
+     * The error code of a generation the reconciler stopped trying to submit because
+     * Pixelforge never answered. That failure is our guess, not Pixelforge's word.
+     */
+    public const string GAVE_UP = 'provider_unreachable';
+
     public function __construct(
         private readonly PricingCalculator $pricing,
         private readonly CreditLedger $ledger,
@@ -34,6 +42,18 @@ final class GenerationStateMachine
             $locked = $this->lock($generation);
 
             $this->recordProviderFacts($locked, $snapshot);
+
+            // The one exception to "final is final": if we gave up and Pixelforge later
+            // says it made the image, it billed us for it, so the user is charged.
+            if ($this->overturnsOurGiveUp($locked, $snapshot)) {
+                $locked->error_code = null;
+                $locked->error_message = null;
+                $this->succeed($locked, $snapshot);
+                $locked->save();
+                $this->refresh($generation, $locked);
+
+                return TransitionResult::Applied;
+            }
 
             if (! $locked->status->canMoveTo($snapshot->status)) {
                 $locked->save();
@@ -81,6 +101,13 @@ final class GenerationStateMachine
 
             return TransitionResult::Applied;
         });
+    }
+
+    private function overturnsOurGiveUp(Generation $generation, GenerationSnapshot $snapshot): bool
+    {
+        return $generation->status === GenerationStatus::Failed
+            && $generation->error_code === self::GAVE_UP
+            && $snapshot->status === GenerationStatus::Succeeded;
     }
 
     private function lock(Generation $generation): Generation

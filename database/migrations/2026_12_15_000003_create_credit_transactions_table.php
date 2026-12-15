@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::create('credit_transactions', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained()->restrictOnDelete(); // money records outlive accounts
             $table->string('type', 20);
             // Signed nanodollars: purchases add, charges subtract.
             $table->bigInteger('amount_nanos');

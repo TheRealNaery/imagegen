@@ -13,6 +13,7 @@ use App\Pixelforge\PixelforgeClient;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -62,6 +63,23 @@ final class SubmitGenerationToPixelforge implements ShouldQueueAfterCommit
     public function backoff(): array
     {
         return [5, 15, 30, 60];
+    }
+
+    /**
+     * One submission per generation at a time. The reconciler can queue a second job for a
+     * generation whose first is still waiting, and with several workers the two would
+     * race on the "may already exist" mark. The lock outlives the job's timeout, so a
+     * crashed worker's lock still expires.
+     *
+     * @return list<WithoutOverlapping>
+     */
+    public function middleware(): array
+    {
+        return [
+            (new WithoutOverlapping((string) $this->generationId))
+                ->releaseAfter(self::SLOT_WAIT_SECONDS)
+                ->expireAfter($this->timeout * 2),
+        ];
     }
 
     public function handle(PixelforgeClient $client, GenerationStateMachine $machine): void

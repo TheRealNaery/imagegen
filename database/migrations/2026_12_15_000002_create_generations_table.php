@@ -14,7 +14,7 @@ return new class extends Migration
             // Our public id. Also the Idempotency-Key and metadata.generation_id sent to
             // Pixelforge, so a retry or an early webhook always finds this row.
             $table->ulid('ulid')->unique();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained()->restrictOnDelete(); // money records outlive accounts
             $table->string('provider_id')->nullable()->unique();
             $table->string('status', 20);
 
