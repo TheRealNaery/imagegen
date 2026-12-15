@@ -35,4 +35,17 @@ return [
         ],
     ],
 
+    'pixelforge' => [
+        'base_url' => env('PIXELFORGE_BASE_URL', 'https://pixelforge.promptedit.dev/v1'),
+        'api_key' => env('PIXELFORGE_API_KEY'),
+        'webhook_secret' => env('PIXELFORGE_WEBHOOK_SECRET'),
+        // Signed timestamps older than this many seconds are rejected (replays).
+        'webhook_tolerance' => (int) env('PIXELFORGE_WEBHOOK_TOLERANCE', 300),
+        'timeout' => (int) env('PIXELFORGE_TIMEOUT', 15),
+        'connect_timeout' => (int) env('PIXELFORGE_CONNECT_TIMEOUT', 5),
+        // Pixelforge allows 60 requests a minute per ACCOUNT, across all of its keys.
+        // Stay under it so polling and submissions never trip the provider's limit.
+        'requests_per_minute' => (int) env('PIXELFORGE_REQUESTS_PER_MINUTE', 50),
+    ],
+
 ];
