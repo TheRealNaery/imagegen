@@ -57,4 +57,23 @@ class UserFactory extends Factory
             'two_factor_confirmed_at' => now(),
         ]);
     }
+
+    /** An operator who can see the admin report. */
+    public function admin(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_admin' => true,
+        ]);
+    }
+
+    /**
+     * A user with credits already on their balance. Tests only: in the app a balance
+     * only ever changes through CreditLedger, together with a ledger row.
+     */
+    public function withBalance(int $nanos): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'balance_nanos' => $nanos,
+        ]);
+    }
 }
