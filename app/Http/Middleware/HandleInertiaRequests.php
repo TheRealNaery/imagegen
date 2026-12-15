@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Credits\CreditLedger;
+use App\Support\Money;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -42,6 +44,30 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'credits' => fn () => $this->credits($request),
+        ];
+    }
+
+    /**
+     * The signed-in user's balance, what their generations in flight are holding, and
+     * what is left to spend.
+     *
+     * @return array{balance: array{usd: string, display: string}, held: array{usd: string, display: string}, available: array{usd: string, display: string}}|null
+     */
+    private function credits(Request $request): ?array
+    {
+        $user = $request->user();
+
+        if ($user === null) {
+            return null;
+        }
+
+        $held = app(CreditLedger::class)->held($user);
+
+        return [
+            'balance' => Money::present($user->balance_nanos),
+            'held' => Money::present($held),
+            'available' => Money::present($user->balance_nanos - $held),
         ];
     }
 }
