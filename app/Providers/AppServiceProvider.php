@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Pixelforge\PixelforgeClient;
+use App\Pixelforge\WebhookSignature;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,11 @@ class AppServiceProvider extends ServiceProvider
             timeoutSeconds: config()->integer('services.pixelforge.timeout'),
             connectTimeoutSeconds: config()->integer('services.pixelforge.connect_timeout'),
             requestsPerMinute: config()->integer('services.pixelforge.requests_per_minute'),
+        ));
+
+        $this->app->bind(WebhookSignature::class, fn (): WebhookSignature => new WebhookSignature(
+            secret: config('services.pixelforge.webhook_secret'),
+            toleranceSeconds: config()->integer('services.pixelforge.webhook_tolerance'),
         ));
     }
 
