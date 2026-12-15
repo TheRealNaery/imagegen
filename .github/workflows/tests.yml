@@ -13,6 +13,30 @@ jobs:
   ci:
     runs-on: ubuntu-latest
 
+    # The tests run on Postgres, as in production: unique constraints, ON CONFLICT
+    # and row locks are part of what they check.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: imagegen
+          POSTGRES_PASSWORD: imagegen
+          POSTGRES_DB: imagegen
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U imagegen"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USERNAME: imagegen
+      DB_PASSWORD: imagegen
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -22,9 +46,15 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
-          php-version: '8.3'
+          php-version: '8.4'
+          extensions: bcmath, intl, pdo_pgsql
           tools: composer:v2
           coverage: none
+
+      - name: Create the test database
+        run: psql -h 127.0.0.1 -U imagegen -d imagegen -c 'CREATE DATABASE imagegen_test'
+        env:
+          PGPASSWORD: imagegen
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
