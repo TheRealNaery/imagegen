@@ -2,12 +2,40 @@
 
 namespace Tests\Fixtures;
 
+use Carbon\CarbonImmutable;
+
 /**
  * Pixelforge payloads, copied from the shapes in the API docs
  * (https://pixelforge.promptedit.dev/docs) so tests speak the provider's language.
  */
 final class Pixelforge
 {
+    /**
+     * GET /v1/usage in the documented shape. Every day of the range is present, with
+     * zeros where nothing was billed, as Pixelforge does.
+     *
+     * @param  array<string, array{generations?: int, input_text_tokens?: int, input_image_tokens?: int, output_tokens?: int, reasoning_tokens?: int, cost_usd?: string}>  $billed  keyed by YYYY-MM-DD
+     */
+    public static function usage(string $start, string $end, array $billed = []): array
+    {
+        $data = [];
+
+        for ($day = CarbonImmutable::parse($start); $day->toDateString() <= $end; $day = $day->addDay()) {
+            $data[] = [
+                'date' => $day->toDateString(),
+                'generations' => 0,
+                'input_text_tokens' => 0,
+                'input_image_tokens' => 0,
+                'output_tokens' => 0,
+                'reasoning_tokens' => 0,
+                'cost_usd' => '0.000000000',
+                ...($billed[$day->toDateString()] ?? []),
+            ];
+        }
+
+        return ['object' => 'usage', 'start_date' => $start, 'end_date' => $end, 'data' => $data];
+    }
+
     /** GET /v1/pricing, exactly as documented. */
     public static function pricingResponse(): array
     {

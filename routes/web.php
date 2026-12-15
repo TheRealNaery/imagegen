@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\CreditController;
 use App\Http\Controllers\GenerationController;
 use Illuminate\Support\Facades\Route;
@@ -20,6 +21,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('credits', [CreditController::class, 'store'])
         ->middleware('throttle:10,1')
         ->name('credits.store');
+
+    Route::get('admin/report', ReportController::class)
+        ->middleware('can:view-admin-report')
+        ->name('admin.report');
 });
 
 require __DIR__.'/settings.php';

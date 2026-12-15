@@ -67,6 +67,47 @@ export type CreditTransaction = {
     created_at: string;
 };
 
+/** Admin report: totals for a day, a user, or a day for one user. */
+export type TokenTotals = {
+    input_text: number;
+    input_image: number;
+    output: number;
+    reasoning: number;
+};
+
+export type SpendLine = {
+    succeeded: number;
+    failed: number;
+    charged: Money;
+    provider_cost: Money;
+    profit: Money;
+    tokens: TokenTotals;
+};
+
+export type ReportUser = {
+    id: number;
+    name: string;
+    email: string;
+};
+
+/** One day of Pixelforge's GET /v1/usage, set against our own records. */
+export type UsageCheck = {
+    generations: number;
+    cost: Money;
+    difference: Money;
+    cost_matches: boolean;
+    tokens_match: boolean;
+};
+
+export type ReportDay = SpendLine & {
+    date: string;
+    pixelforge: UsageCheck | null;
+};
+
+export type ReportUserLine = SpendLine & { user: ReportUser };
+
+export type ReportDayUserLine = SpendLine & { date: string; user: ReportUser };
+
 export type Option<T = string> = { value: T; label: string };
 
 /** A Laravel paginator wrapped by an API resource collection. */

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import {
     Tooltip,
     TooltipContent,
@@ -6,9 +7,16 @@ import {
 } from '@/components/ui/tooltip';
 import type { Money } from '@/types';
 
-defineProps<{
+const props = defineProps<{
     amount: Money;
 }>();
+
+// "-0.112505000" reads as "-$0.112505000", like the display value.
+const exact = computed(() =>
+    props.amount.usd.startsWith('-')
+        ? `-$${props.amount.usd.slice(1)}`
+        : `$${props.amount.usd}`,
+);
 </script>
 
 <template>
@@ -21,7 +29,7 @@ defineProps<{
             >
         </TooltipTrigger>
         <TooltipContent>
-            <span class="tabular-nums">Exactly ${{ amount.usd }}</span>
+            <span class="tabular-nums">Exactly {{ exact }}</span>
         </TooltipContent>
     </Tooltip>
 </template>
