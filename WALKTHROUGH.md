@@ -258,6 +258,8 @@ Only admins (`users.is_admin`) can open it; everyone else gets 403.
   An account with no generations or purchases is simply deleted. The foreign keys
   refuse to delete billing rows, so this can't be undone by accident.
 - Rate limits per user: 20 generations, 120 estimates and 10 credit purchases a minute.
+  Each limit has its own name. Laravel's unnamed limits share one count per user, so
+  the estimates sent while typing a prompt used to use up Generate's 20.
 - CSRF on every web form; the webhook proves itself with its signature instead.
 - Inputs are validated at the edge: prompt up to 4,000 characters; size and quality
   from fixed lists; up to 4 reference URLs, http(s) only.
