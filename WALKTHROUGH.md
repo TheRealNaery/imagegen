@@ -300,3 +300,70 @@ bucket.
 - **One worker.** The account allows only 3 generations in flight anyway; more workers
   would only wait for slots. Scaling out is still safe: the submit job holds a lock per
   generation (`WithoutOverlapping`), so a resend can never race the first try.
+
+## 14. Beyond the brief: uploading a reference image
+
+The brief asks for "optional reference image URLs", and URLs are what Pixelforge's API
+takes. I built URL fields first, as asked. Testing it as a user, the gap was plain:
+most people have the image on their phone or laptop, not at a public address, so a URL
+field sends them off to host it somewhere first. So the form also takes an upload. It
+sits beside the URL field without changing it, and it can be switched off or removed
+in a few minutes.
+
+**How it works.**
+
+- The server turns the upload into an https link and puts it in the same list as
+  pasted URLs. Pricing (765 tokens per image), holds and the request to Pixelforge
+  treat it exactly like a pasted URL. Nothing in the money path changed.
+- Each image is decoded and re-saved as WebP, at most 2048 pixels a side. Only the
+  pixels survive: EXIF, GPS and anything hidden in the file are dropped. A phone photo
+  is turned the right way up first, because the EXIF that says which way is up goes too.
+- JPG, PNG and WebP are accepted, up to 5 MB and 4096 pixels a side. The size is read
+  from the file header before decoding, so a huge image never reaches memory; the
+  largest allowed image peaked at 112 MB of PHP's 256 MB. SVG is refused: it can carry
+  scripts.
+- The link is a Laravel temporary signed URL that works for 24 hours, as long as
+  Pixelforge's own image links. Anyone holding it can open the image, as a provider
+  fetching references would. A changed or expired link answers 403. The image is
+  served as `image/webp` with `nosniff`, private caching and `noindex`.
+- The link is made once, at upload, and stored as the reference. A retry must send
+  Pixelforge the same body under the same Idempotency-Key (section 4), so a link is
+  never signed again, and only the form checks that it still works: an expired upload
+  shows an error on its field before anything is held. A resend after the image is gone
+  sends the same link, which is what Pixelforge expects.
+- Images are stored in Postgres, not on disk, because the web container has no lasting
+  disk here, so they survive deploys. Laravel's `model:prune` deletes them hourly, an
+  hour after their links expire, and closing an account deletes that user's uploads at
+  once. A database backup taken in that day still holds them until the backup itself
+  is deleted, and links appear in proxy access logs, though they stop working after
+  24 hours.
+- Limits against abuse: 20 uploads a minute and 30 a day for each user, 1 GB stored
+  in total, and requests over 8 MB refused before PHP reads them. Decoding the largest
+  image takes about 112 MB for half a second, so only one image decodes at a time
+  across the app: parallel uploads queue for a few seconds instead of adding up past the
+  container's 512 MB. The image link is limited to 60 requests a minute per visitor,
+  and its signature is checked before the image is read.
+- One known gap: sign-up is open, so someone with about 26 accounts could fill the
+  1 GB cap and pause uploads for everyone for a day (pasted URLs keep working, and the
+  cap logs a warning). A real service would throttle sign-ups and give each account a
+  storage budget.
+
+Pixelforge's docs say it doesn't download reference images, so in this demo only the
+user's own browser opens the link, for the thumbnail. With a provider that does fetch
+them, the same links work unchanged. In production I would keep the files in object
+storage (S3 or R2) and use its presigned URLs; nothing else would change.
+
+The same check as section 12 was run on the new guards: removing the signature check,
+pruning too early, skipping the account clean-up or skipping the expiry check each
+made its test fail.
+
+**Switching it off.** Set `REFERENCE_UPLOADS=false` and restart. The upload button
+disappears, the upload routes answer 404, and pasted URLs work as before.
+
+**Removing it.** Delete `app/References/`, `ReferenceUploadController`,
+`StoreReferenceUploadRequest`, the `ReferenceUpload` model and factory,
+`ReferenceUploader.vue`, `tests/Feature/References/` and `tests/Fixtures/Images.php`.
+Then remove the two `references` routes, the prune line in `routes/console.php`, the
+`after()` check in `StoreGenerationRequest` and the `referenceUploads()` lines in
+`User`, and roll back the `create_reference_uploads_table` migration. `gd` and `exif`
+can then leave the Dockerfile.

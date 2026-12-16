@@ -27,6 +27,9 @@ when a user can't afford it.
    price, with the tokens and rates behind it. The button says the most it can
    cost. That maximum is held from your balance until the image finishes; then you
    are charged the actual amount and the rest is released.
+   **Reference images** take pasted URLs, as the brief asks, or an **upload**. Uploads
+   go beyond the brief; [WALKTHROUGH section 14](WALKTHROUGH.md#14-beyond-the-brief-uploading-a-reference-image)
+   says why, and how to switch them off.
 3. **Watch it live.** The page refreshes itself every 2.5 seconds while anything is
    in flight, and stops when nothing is.
 4. **Try Pixelforge's test keywords** in a prompt:
@@ -67,6 +70,7 @@ php artisan pixelforge:usage-check 2026-12-01 2026-12-15
 | Duplicate and out-of-order webhooks                         | `app/Pixelforge/WebhookProcessor.php`                                                      |
 | Polling when webhooks don't arrive                          | `app/Console/Commands/ReconcileGenerations.php`                                            |
 | Admin report and the usage check                            | `app/Reports/`, `app/Console/Commands/CheckUsage.php`                                      |
+| Reference image uploads (beyond the brief)                  | `app/References/`, `app/Http/Controllers/ReferenceUploadController.php`                    |
 
 ## Running it locally
 

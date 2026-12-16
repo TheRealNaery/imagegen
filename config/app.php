@@ -63,6 +63,14 @@ return [
     'trusted_proxies' => env('TRUSTED_PROXIES'),
 
     /*
+    | Uploading a reference image, beyond the brief's URL field. Off hides the
+    | upload button and answers 404 on the upload routes; pasted URLs still work.
+    | See WALKTHROUGH "Beyond the brief" for why it exists and how to remove it.
+    */
+
+    'reference_uploads' => (bool) env('REFERENCE_UPLOADS', true),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------

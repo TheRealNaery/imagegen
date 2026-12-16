@@ -128,3 +128,11 @@ export type Paginated<T> = {
         to: number | null;
     };
 };
+
+/** An uploaded reference image: its signed link is used like a pasted URL. */
+export type ReferenceUpload = {
+    url: string;
+    width: number;
+    height: number;
+    expires_at: string;
+};

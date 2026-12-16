@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
+use Tests\Fixtures\Images;
 use Tests\Fixtures\Pixelforge;
 
 beforeEach(function () {
@@ -71,4 +72,16 @@ it('rejects options Pixelforge does not offer', function () {
     $this->actingAs($user)->postJson(route('generations.estimate'), ['prompt' => 'x', 'size' => '640x480', 'quality' => 'high'])
         ->assertUnprocessable()
         ->assertJsonValidationErrors('size');
+});
+
+it('flags an uploaded image whose link has expired, so the form shows it before submitting', function () {
+    Http::fake(['pixelforge.test/v1/pricing' => Http::response(Pixelforge::pricingResponse())]);
+    config()->set('app.reference_uploads', true);
+    $user = User::factory()->create();
+    $url = Images::uploadAs($this, $user);
+    $this->travel(25)->hours();
+
+    $this->actingAs($user)->postJson(route('generations.estimate'), [...workedExample(), 'reference_images' => [$url]])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['reference_images.0' => 'This uploaded image has expired. Upload it again.']);
 });

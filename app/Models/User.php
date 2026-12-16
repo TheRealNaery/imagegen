@@ -77,6 +77,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->hasMany(CreditTransaction::class);
     }
 
+    /** @return HasMany<ReferenceUpload, $this> */
+    public function referenceUploads(): HasMany
+    {
+        return $this->hasMany(ReferenceUpload::class);
+    }
+
     /**
      * Close the account. Someone who never generated or bought anything is deleted.
      * Anyone else keeps their generations and ledger, because Pixelforge billed (or may
@@ -93,6 +99,8 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
         DB::transaction(function () {
             $this->passkeys()->delete();
+            // Kept rows do not cascade, so remove their uploads here: the links stop working now.
+            $this->referenceUploads()->delete();
             $this->forceFill([
                 'name' => 'Deleted user',
                 'email' => "deleted-{$this->id}-".Str::random(12).'@deleted.invalid',

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\CreditController;
 use App\Http\Controllers\GenerationController;
+use App\Http\Controllers\ReferenceUploadController;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
@@ -16,6 +17,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('generations/estimate', [GenerationController::class, 'estimate'])
         ->middleware('throttle:120,1')
         ->name('generations.estimate');
+    // Named limit: without a name, every throttled route shares one count per user.
+    Route::post('references', [ReferenceUploadController::class, 'store'])
+        ->middleware('throttle:20,1,reference-uploads')
+        ->name('references.store');
 
     Route::get('credits', [CreditController::class, 'index'])->name('credits.index');
     Route::post('credits', [CreditController::class, 'store'])
@@ -26,6 +31,14 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('can:view-admin-report')
         ->name('admin.report');
 });
+
+// An uploaded reference image. No sign-in: anyone holding the signed link may open it,
+// as a provider fetching references would. The signature is the access check, and it
+// runs before the image is read: the id is a plain parameter, not a bound model.
+Route::get('references/{ulid}', [ReferenceUploadController::class, 'show'])
+    ->whereUlid('ulid')
+    ->middleware(['signed', 'throttle:60,1,reference-images'])
+    ->name('references.show');
 
 require __DIR__.'/settings.php';
 

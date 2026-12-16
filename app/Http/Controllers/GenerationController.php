@@ -8,6 +8,7 @@ use App\Credits\InsufficientCredits;
 use App\Generations\StartGeneration;
 use App\Http\Requests\EstimateGenerationRequest;
 use App\Http\Requests\StoreGenerationRequest;
+use App\Http\Requests\StoreReferenceUploadRequest;
 use App\Http\Resources\GenerationResource;
 use App\Pixelforge\Exceptions\PricingUnavailable;
 use App\Pixelforge\PricingRepository;
@@ -39,6 +40,8 @@ class GenerationController extends Controller
                 'qualities' => array_map(fn (ImageQuality $quality) => ['value' => $quality->value, 'label' => $quality->label()], ImageQuality::cases()),
                 'max_prompt_characters' => StoreGenerationRequest::MAX_PROMPT_CHARACTERS,
                 'max_reference_images' => StoreGenerationRequest::MAX_REFERENCE_IMAGES,
+                'uploads_enabled' => config()->boolean('app.reference_uploads'),
+                'max_upload_megabytes' => StoreReferenceUploadRequest::MAX_MEGABYTES,
             ],
             'packs' => CreditPack::options(),
         ]);

@@ -4,8 +4,10 @@ use App\Credits\CreditLedger;
 use App\Generations\GenerationStatus;
 use App\Models\CreditTransaction;
 use App\Models\Generation;
+use App\Models\ReferenceUpload;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Tests\Fixtures\Images;
 
 it('keeps the billing records of a user who deletes their account, and removes who they were', function () {
     $user = User::factory()->create(['name' => 'Alice', 'email' => 'alice@example.com']);
@@ -49,4 +51,20 @@ it('cannot remove money records from under a user at the database level', functi
     Generation::factory()->for($user)->create();
 
     expect(fn () => $user->delete())->toThrow(QueryException::class);
+});
+
+it('removes the images a user uploaded when they close their account, so the links stop working', function () {
+    config()->set('app.reference_uploads', true);
+    $user = User::factory()->create();
+    // Someone with billing records keeps a renamed row, so nothing cascades on its own.
+    Generation::factory()->for($user)->failed()->create();
+    $url = Images::uploadAs($this, $user);
+
+    $this->actingAs($user)
+        ->delete(route('profile.destroy'), ['password' => 'password'])
+        ->assertSessionHasNoErrors();
+
+    expect($user->fresh())->not->toBeNull()
+        ->and(ReferenceUpload::count())->toBe(0);
+    $this->get($url)->assertNotFound();
 });

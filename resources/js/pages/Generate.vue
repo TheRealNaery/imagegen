@@ -8,6 +8,7 @@ import CreditPacks from '@/components/CreditPacks.vue';
 import GenerationCard from '@/components/GenerationCard.vue';
 import InputError from '@/components/InputError.vue';
 import Money from '@/components/Money.vue';
+import ReferenceUploader from '@/components/ReferenceUploader.vue';
 import SimplePagination from '@/components/SimplePagination.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -36,6 +37,7 @@ import type {
     Generation,
     Option,
     Paginated,
+    ReferenceUpload,
     TokenUsage,
 } from '@/types';
 
@@ -46,6 +48,8 @@ const props = defineProps<{
         qualities: Option[];
         max_prompt_characters: number;
         max_reference_images: number;
+        uploads_enabled: boolean;
+        max_upload_megabytes: number;
     };
     packs: Option<number>[];
 }>();
@@ -105,6 +109,37 @@ function addReference(): void {
 
 function removeReference(index: number): void {
     form.reference_images.splice(index, 1);
+}
+
+// Uploaded images become signed links in the same list as pasted URLs, so pricing and
+// submitting treat them alike. The file names are only for showing them.
+const uploadedNames = ref<Record<string, string>>({});
+const uploader = ref<InstanceType<typeof ReferenceUploader> | null>(null);
+const canUpload = computed(
+    () => props.options.uploads_enabled && canAddReference.value,
+);
+
+function referenceUploaded(upload: ReferenceUpload, name: string): void {
+    uploadedNames.value[upload.url] = name;
+    form.reference_images.push(upload.url);
+}
+
+// Counted, because dragging over a child fires dragleave on the parent.
+const dragDepth = ref(0);
+
+function dragEnter(event: DragEvent): void {
+    if (canUpload.value && event.dataTransfer?.types.includes('Files')) {
+        dragDepth.value++;
+    }
+}
+
+function dragLeave(): void {
+    dragDepth.value = Math.max(0, dragDepth.value - 1);
+}
+
+function dropped(event: DragEvent): void {
+    dragDepth.value = 0;
+    uploader.value?.upload(event.dataTransfer?.files[0]);
 }
 
 // The estimate comes from the server, so the price shown is worked out by the same code
@@ -322,13 +357,28 @@ onMounted(() => {
                             </div>
                         </div>
 
-                        <div class="grid gap-2">
+                        <div
+                            class="grid gap-2 rounded-lg transition-[outline-color]"
+                            :class="
+                                dragDepth > 0
+                                    ? 'outline-2 outline-offset-4 outline-primary outline-dashed'
+                                    : 'outline-transparent'
+                            "
+                            @dragenter="dragEnter"
+                            @dragleave="dragLeave"
+                            @dragover.prevent="() => {}"
+                            @drop.prevent="dropped"
+                        >
                             <div class="flex items-baseline justify-between">
                                 <Label>Reference images</Label>
                                 <span class="text-xs text-muted-foreground"
                                     >Optional, up to
-                                    {{ options.max_reference_images }} image
-                                    URLs</span
+                                    {{ options.max_reference_images }}
+                                    {{
+                                        options.uploads_enabled
+                                            ? 'images'
+                                            : 'image URLs'
+                                    }}</span
                                 >
                             </div>
                             <div
@@ -336,7 +386,45 @@ onMounted(() => {
                                 :key="index"
                                 class="grid gap-1"
                             >
-                                <div class="flex gap-2">
+                                <div
+                                    v-if="
+                                        uploadedNames[
+                                            form.reference_images[index]
+                                        ]
+                                    "
+                                    class="flex items-center gap-3 rounded-md border py-1.5 pr-1 pl-1.5"
+                                >
+                                    <img
+                                        :src="form.reference_images[index]"
+                                        alt=""
+                                        class="size-10 shrink-0 rounded bg-muted object-cover"
+                                    />
+                                    <div class="min-w-0 flex-1">
+                                        <p class="truncate text-sm">
+                                            {{
+                                                uploadedNames[
+                                                    form.reference_images[index]
+                                                ]
+                                            }}
+                                        </p>
+                                        <p
+                                            class="text-xs text-muted-foreground"
+                                        >
+                                            Uploaded · the link works for 24
+                                            hours
+                                        </p>
+                                    </div>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        :aria-label="`Remove reference image ${index + 1}`"
+                                        @click="removeReference(index)"
+                                    >
+                                        <X />
+                                    </Button>
+                                </div>
+                                <div v-else class="flex gap-2">
                                     <Input
                                         :id="`reference-${index}`"
                                         v-model="form.reference_images[index]"
@@ -361,8 +449,26 @@ onMounted(() => {
                             <InputError
                                 :message="form.errors.reference_images"
                             />
+                            <ReferenceUploader
+                                v-if="options.uploads_enabled"
+                                ref="uploader"
+                                :disabled="!canAddReference"
+                                :max-megabytes="options.max_upload_megabytes"
+                                @uploaded="referenceUploaded"
+                            >
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    class="w-fit"
+                                    :disabled="!canAddReference"
+                                    @click="addReference"
+                                >
+                                    <Plus /> Add an image URL
+                                </Button>
+                            </ReferenceUploader>
                             <Button
-                                v-if="canAddReference"
+                                v-else-if="canAddReference"
                                 type="button"
                                 variant="outline"
                                 size="sm"

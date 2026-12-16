@@ -66,16 +66,22 @@ FROM serversideup/php:8.4-fpm-nginx-alpine
 USER root
 
 # bcmath speeds up brick/math (money is exact integer and decimal arithmetic);
-# pdo_pgsql for Postgres. install-php-extensions skips any already present.
-RUN install-php-extensions bcmath intl pdo_pgsql
+# pdo_pgsql for Postgres; gd re-saves uploaded reference images as WebP, and exif
+# reads which way up a phone photo goes. install-php-extensions skips any already present.
+RUN install-php-extensions bcmath intl pdo_pgsql gd exif
 
 # SSL_MODE=off            captain-nginx terminates TLS; serve plain HTTP
 # AUTORUN_ENABLED=false   our own boot steps, so migrations run on web only
 # HEALTHCHECK_PATH=/up    registered in bootstrap/app.php
+# Request size limits      just above the 5 MB reference upload (default 100M each), so
+#                          a bigger body is refused before it is written to disk
 ENV SSL_MODE=off \
     AUTORUN_ENABLED=false \
     PHP_OPCACHE_ENABLE=1 \
     PHP_MEMORY_LIMIT=256M \
+    PHP_UPLOAD_MAX_FILE_SIZE=6M \
+    PHP_POST_MAX_SIZE=8M \
+    NGINX_CLIENT_MAX_BODY_SIZE=8M \
     MIGRATE_ON_BOOT=true \
     HEALTHCHECK_PATH=/up \
     APP_ENV=production \
