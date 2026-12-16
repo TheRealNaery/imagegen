@@ -28,3 +28,7 @@ Route::middleware(['auth'])->group(function () {
 });
 
 require __DIR__.'/settings.php';
+
+// Unknown addresses go through the web middleware too, so the 404 page knows who is
+// signed in and shows the app around it. Laravel matches fallback routes last.
+Route::fallback(fn () => abort(404));

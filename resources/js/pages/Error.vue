@@ -1,80 +1,198 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import {
+    ArrowLeft,
+    Lock,
+    RotateCw,
+    SearchX,
+    Timer,
+    TriangleAlert,
+    Wrench,
+} from '@lucide/vue';
+import type { Component } from 'vue';
 import { computed } from 'vue';
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import { Button } from '@/components/ui/button';
+import AppLayout from '@/layouts/AppLayout.vue';
+import AuthLayout from '@/layouts/AuthLayout.vue';
 import { dashboard, home, login } from '@/routes';
 
 const props = defineProps<{
     status: number;
 }>();
 
-const messages: Record<number, { title: string; text: string }> = {
-    403: {
-        title: "You can't open this page",
-        text: "It needs a permission your account doesn't have. Everything else is still yours to use.",
-    },
-    404: {
-        title: 'Page not found',
-        text: "This address doesn't match any page. Check the link, or start again from the app.",
-    },
-    429: {
-        title: 'Too many requests',
-        text: 'Wait a minute, then try again.',
-    },
-    500: {
-        title: 'Something went wrong',
-        text: "The error has been logged. Try again in a moment; if it keeps happening, it's on us.",
-    },
-    503: {
-        title: 'Back in a moment',
-        text: 'Imagegen is being updated. Try again in a minute.',
-    },
+const page = usePage();
+const signedIn = computed(() => Boolean(page.props.auth?.user));
+
+type Copy = { icon: Component; title: string; text: string };
+
+const copy = computed<Copy>(() => {
+    switch (props.status) {
+        case 403:
+            return {
+                icon: Lock,
+                title: 'This page is for admins',
+                text: "Your account can't open it. Generate and Credits work as usual.",
+            };
+        case 404:
+            return {
+                icon: SearchX,
+                title: 'Page not found',
+                text: signedIn.value
+                    ? "There's nothing at this address. Check the link, or carry on from Generate."
+                    : "There's nothing at this address. Check the link, or start from the home page.",
+            };
+        case 429:
+            return {
+                icon: Timer,
+                title: 'Too many requests',
+                text: "You've done that a lot in the last minute. Wait a moment, then try again.",
+            };
+        case 503:
+            return {
+                icon: Wrench,
+                title: 'Imagegen is being updated',
+                text: 'It should be back within a minute or two.',
+            };
+        default:
+            return {
+                icon: TriangleAlert,
+                title: 'Something went wrong',
+                text: "That's an error on our side, and it has been logged. Try again in a moment.",
+            };
+    }
+});
+
+// Every error offers a way on: retry what may pass next time, otherwise a known page.
+type Action = {
+    label: string;
+    icon?: Component;
+    href?: string;
+    run?: () => void;
 };
 
-const message = computed(() => messages[props.status] ?? messages[500]);
+const retryable = computed(() => [429, 500, 503].includes(props.status));
+const canGoBack = window.history.length > 1;
+
+const actions = computed<Action[]>(() => {
+    const retry: Action = {
+        label: 'Try again',
+        icon: RotateCw,
+        run: () => window.location.reload(),
+    };
+    const back: Action = {
+        label: 'Go back',
+        icon: ArrowLeft,
+        run: () => window.history.back(),
+    };
+
+    if (signedIn.value) {
+        const generate: Action = {
+            label: 'Go to Generate',
+            href: dashboard().url,
+        };
+
+        if (retryable.value) {
+            return [retry, generate];
+        }
+
+        return canGoBack ? [generate, back] : [generate];
+    }
+
+    const homePage: Action = { label: 'Home page', href: home().url };
+
+    return retryable.value
+        ? [retry, homePage]
+        : [homePage, { label: 'Log in', href: login().url }];
+});
 </script>
 
 <template>
-    <Head :title="message.title" />
+    <Head :title="copy.title" />
 
-    <div class="flex min-h-screen flex-col bg-background text-foreground">
-        <header class="mx-auto flex w-full max-w-5xl items-center p-6">
-            <Link :href="home()" class="flex items-center gap-2 font-semibold">
+    <AppLayout
+        v-if="signedIn"
+        :breadcrumbs="[{ title: copy.title, href: page.url }]"
+    >
+        <div class="flex flex-1 items-center justify-center px-6 py-16">
+            <section
+                class="flex w-full max-w-md flex-col items-center gap-6 text-center"
+            >
                 <span
-                    class="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground"
+                    class="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary"
                 >
-                    <AppLogoIcon class="size-5 fill-current" />
+                    <component
+                        :is="copy.icon"
+                        class="size-6"
+                        aria-hidden="true"
+                    />
                 </span>
-                {{ $page.props.name }}
-            </Link>
-        </header>
+                <div class="space-y-2">
+                    <p class="text-sm text-muted-foreground">
+                        Error {{ status }}
+                    </p>
+                    <h1 class="text-2xl font-semibold tracking-tight">
+                        {{ copy.title }}
+                    </h1>
+                    <p class="text-muted-foreground">{{ copy.text }}</p>
+                </div>
+                <div class="flex flex-wrap justify-center gap-3">
+                    <template
+                        v-for="(action, i) in actions"
+                        :key="action.label"
+                    >
+                        <Button
+                            v-if="action.href"
+                            :variant="i === 0 ? 'default' : 'outline'"
+                            as-child
+                        >
+                            <Link :href="action.href">{{ action.label }}</Link>
+                        </Button>
+                        <Button
+                            v-else
+                            :variant="i === 0 ? 'default' : 'outline'"
+                            @click="action.run?.()"
+                        >
+                            <component
+                                :is="action.icon"
+                                v-if="action.icon"
+                                aria-hidden="true"
+                            />
+                            {{ action.label }}
+                        </Button>
+                    </template>
+                </div>
+            </section>
+        </div>
+    </AppLayout>
 
-        <main
-            class="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-6 p-6"
-        >
-            <p class="text-sm font-medium text-muted-foreground">
+    <AuthLayout v-else :title="copy.title" :description="copy.text">
+        <div class="flex flex-col gap-3">
+            <template v-for="(action, i) in actions" :key="action.label">
+                <Button
+                    v-if="action.href"
+                    class="w-full"
+                    :variant="i === 0 ? 'default' : 'outline'"
+                    as-child
+                >
+                    <Link :href="action.href">{{ action.label }}</Link>
+                </Button>
+                <Button
+                    v-else
+                    class="w-full"
+                    :variant="i === 0 ? 'default' : 'outline'"
+                    @click="action.run?.()"
+                >
+                    <component
+                        :is="action.icon"
+                        v-if="action.icon"
+                        aria-hidden="true"
+                    />
+                    {{ action.label }}
+                </Button>
+            </template>
+            <p class="text-center text-sm text-muted-foreground">
                 Error {{ status }}
             </p>
-            <div class="grid max-w-xl gap-3">
-                <h1 class="text-4xl leading-tight font-semibold text-primary">
-                    {{ message.title }}
-                </h1>
-                <p class="text-lg text-muted-foreground">{{ message.text }}</p>
-            </div>
-            <div class="flex flex-wrap gap-3">
-                <Button v-if="$page.props.auth?.user" as-child>
-                    <Link :href="dashboard()">Go to Generate</Link>
-                </Button>
-                <template v-else>
-                    <Button as-child>
-                        <Link :href="home()">Home</Link>
-                    </Button>
-                    <Button variant="outline" as-child>
-                        <Link :href="login()">Log in</Link>
-                    </Button>
-                </template>
-            </div>
-        </main>
-    </div>
+        </div>
+    </AuthLayout>
 </template>

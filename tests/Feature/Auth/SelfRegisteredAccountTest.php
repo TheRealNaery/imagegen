@@ -40,3 +40,12 @@ it('lets a new account open its security settings and delete itself', function (
     $this->assertGuest();
     expect($user->fresh())->toBeNull();
 });
+
+it('sends a new account to Generate, not to an admin page it tried to open while signed out', function () {
+    // Opening the report while signed out stores it as the page to return to after login.
+    $this->get(route('admin.report'))->assertRedirect(route('login'));
+
+    registerThroughTheForm(); // asserts the redirect to Generate (the dashboard route)
+
+    expect(session()->has('url.intended'))->toBeFalse();
+});

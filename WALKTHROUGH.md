@@ -247,6 +247,10 @@ Only admins (`users.is_admin`) can open it; everyone else gets 403.
   stays on its page with a message saying when to try again. 403, 404 and 429 pages
   (and 500 and 503 in production) render an app-styled Error page, and webhooks and
   other JSON callers keep JSON errors (`AppServiceProvider::configureErrorPages`).
+  A signed-in user sees the error inside the app, with the sidebar; a fallback route
+  makes unknown addresses load the session too. Sign-up always lands on Generate
+  (`App\Http\Responses\RegisterResponse`), never on a page the visitor tried while
+  signed out, such as the admin-only report.
 - **Deleting an account keeps its billing records.** Pixelforge still bills for what
   it made, including images in flight when the account went, so the report must keep
   seeing them. The account is anonymised instead: name, email, password, two-factor

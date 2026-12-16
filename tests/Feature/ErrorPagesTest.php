@@ -62,6 +62,14 @@ it('shows a missing page inside the app', function () {
         ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 404));
 });
 
+it('loads the session on a missing page, so a signed-in user keeps the app around it', function () {
+    // Without a fallback route, Laravel answers an unknown address before the web
+    // middleware runs, so the page cannot tell who is signed in.
+    $this->get('/no-such-page')
+        ->assertNotFound()
+        ->assertCookie(config()->string('session.cookie'));
+});
+
 it('shows a server error page inside the app when debugging is off', function () {
     config(['app.debug' => false]);
     Route::get('/_test/broken', fn () => throw new RuntimeException('Broken on purpose'))->middleware('web');
