@@ -7,6 +7,7 @@ use App\Pixelforge\PixelforgeClient;
 use App\Pixelforge\WebhookSignature;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -74,6 +75,7 @@ class AppServiceProvider extends ServiceProvider
      * - A form submitted in the app that hits a rate limit (429) or an expired session
      *   (419) stays on its page with a message.
      * - 403, 404 and 429 pages, and 500 and 503 when debugging is off, render the Error page.
+     *   An expired signed link says so, instead of calling the page admin-only.
      * - Webhooks and other JSON callers keep Laravel's JSON errors.
      */
     protected function configureErrorPages(): void
@@ -97,7 +99,12 @@ class AppServiceProvider extends ServiceProvider
             }
 
             if (in_array($status, [403, 404, 429], true) || (in_array($status, [500, 503], true) && ! config('app.debug'))) {
-                return $error->render('Error', ['status' => $status])->withSharedData();
+                return $error->render('Error', [
+                    'status' => $status,
+                    // A signed link (an uploaded image's) that has expired or was copied
+                    // short is a 403 too, but not one about who may see the page.
+                    'reason' => $error->exception instanceof InvalidSignatureException ? 'expired_link' : null,
+                ])->withSharedData();
             }
 
             return null;

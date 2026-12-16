@@ -2,6 +2,7 @@
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
     ArrowLeft,
+    Link2Off,
     Lock,
     RotateCw,
     SearchX,
@@ -18,6 +19,8 @@ import { dashboard, home, login } from '@/routes';
 
 const props = defineProps<{
     status: number;
+    // Set when a 403 comes from a signed link (an uploaded image's) that has expired.
+    reason?: 'expired_link' | null;
 }>();
 
 const page = usePage();
@@ -26,6 +29,16 @@ const signedIn = computed(() => Boolean(page.props.auth?.user));
 type Copy = { icon: Component; title: string; text: string };
 
 const copy = computed<Copy>(() => {
+    if (props.reason === 'expired_link') {
+        return {
+            icon: Link2Off,
+            title: 'This link has expired',
+            text: signedIn.value
+                ? 'Links to uploaded images work for 24 hours, and only when copied in full. Upload the image again on Generate to get a new link.'
+                : 'Links to uploaded images work for 24 hours, and only when copied in full. Whoever uploaded it can upload it again for a new link.',
+        };
+    }
+
     switch (props.status) {
         case 403:
             return {

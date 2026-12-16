@@ -247,6 +247,9 @@ Only admins (`users.is_admin`) can open it; everyone else gets 403.
   stays on its page with a message saying when to try again. 403, 404 and 429 pages
   (and 500 and 503 in production) render an app-styled Error page, and webhooks and
   other JSON callers keep JSON errors (`AppServiceProvider::configureErrorPages`).
+  An uploaded image's link that has expired, or was copied short, is a 403 too, but
+  its page says "This link has expired" and how to get a new one, not that the page is
+  for admins.
   A signed-in user sees the error inside the app, with the sidebar; a fallback route
   makes unknown addresses load the session too. Sign-up always lands on Generate
   (`App\Http\Responses\RegisterResponse`), never on a page the visitor tried while

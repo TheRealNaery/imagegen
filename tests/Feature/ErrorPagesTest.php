@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Inertia\Support\SessionKey;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Fixtures\Images;
 
 // Inertia sends this header with every visit and form submit made inside the app. Without
 // handling, it shows any error response that is not an Inertia page raw in a pop-up.
@@ -53,7 +54,21 @@ it('shows a forbidden page inside the app', function () {
     $this->actingAs(User::factory()->create())
         ->get(route('admin.report'))
         ->assertForbidden()
-        ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 403));
+        ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 403)->where('reason', null));
+});
+
+it('says an expired or cut-short image link has expired, instead of that the page is for admins', function () {
+    $url = Images::uploadAs($this, User::factory()->create());
+
+    // Cut short: copied without the end of its signature.
+    $this->get(substr($url, 0, -6))
+        ->assertForbidden()
+        ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 403)->where('reason', 'expired_link'));
+
+    $this->travel(25)->hours();
+    $this->get($url)
+        ->assertForbidden()
+        ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 403)->where('reason', 'expired_link'));
 });
 
 it('shows a missing page inside the app', function () {
