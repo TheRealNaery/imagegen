@@ -235,16 +235,27 @@ Only admins (`users.is_admin`) can open it; everyone else gets 403.
 
 ## 10. Security
 
-- Accounts come from the starter kit (Fortify). This demo sends no mail, so a new
-  account counts as verified from sign-up (`CreateNewUser`). Otherwise the
-  verification link would only reach the log, and the account could never open its
-  security settings or delete itself. Changing the email later still marks it
-  unverified, as in the starter kit.
+- Accounts come from the starter kit (Fortify). **A new account must confirm its
+  email**: sign-up emails a link, and the app opens only once it is clicked
+  (`verified` on every app route in `routes/web.php`). Until then its pages send the
+  person to "check your email", which says where the link went and links to Profile
+  to fix a mistyped address, and the Generate page's own JSON requests answer 403.
+  Changing the email sends a link to the new address, and the app waits for it again.
+- **Email** goes through SMTP2GO, from `imagegen@aplikasi.cc`. The confirmation and
+  password reset emails are queued on the worker (`App\Notifications\*Queued`, 3 tries),
+  so a slow or unreachable mail server never holds up or breaks sign-up. The mail
+  account is shared with other apps on the same host, so the forms that send mail
+  are limited: Forgot password to 5 emails an hour per network and 3 per address,
+  confirmation emails to 5 an hour per account, and opening confirmation links to 6 a
+  minute, each counted apart. Fortify's Forgot password route has no limit and no
+  setting for one, so `FortifyServiceProvider::limitForgotPassword` adds it once the
+  routes load; the route cache built at each container start carries it too.
 - Each user sees only their own generations and ledger.
 - **Errors look like the app.** Inertia shows any response that isn't an Inertia page
   raw in a pop-up, so a rate limit or a forbidden page used to appear as Laravel's bare
   error page. A form that hits a rate limit (429) or an expired session (419) now
-  stays on its page with a message saying when to try again. 403, 404 and 429 pages
+  stays on its page with a message saying when to try again (in minutes when the
+  wait is long, as after Forgot password's hourly limit). 403, 404 and 429 pages
   (and 500 and 503 in production) render an app-styled Error page, and webhooks and
   other JSON callers keep JSON errors (`AppServiceProvider::configureErrorPages`).
   An uploaded image's link that has expired, or was copied short, is a 403 too, but
@@ -263,8 +274,9 @@ Only admins (`users.is_admin`) can open it; everyone else gets 403.
 - Rate limits per user: 20 generations, 120 estimates and 10 credit purchases a minute.
   Each limit has its own name. Laravel's unnamed limits share one count per user, so
   the estimates sent while typing a prompt used to use up Generate's 20.
-- Sign-up is open and needs no email, so each network (IP address) can make 5 accounts
-  an hour and 10 a day. Enough for an office of reviewers; not enough to farm accounts.
+- Sign-up is open to anyone with an inbox, so each network (IP address) can make 5
+  accounts an hour and 10 a day. Enough for an office of reviewers; not enough to farm
+  accounts or to send confirmation emails in bulk.
 - CSRF on every web form; the webhook proves itself with its signature instead.
 - Inputs are validated at the edge: prompt up to 4,000 characters; size and quality
   from fixed lists; up to 4 reference URLs, http(s) only.

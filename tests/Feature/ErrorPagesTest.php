@@ -4,6 +4,7 @@ use App\Models\CreditTransaction;
 use App\Models\User;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 use Inertia\Support\SessionKey;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Fixtures\Images;
@@ -41,6 +42,18 @@ it('stops at the limit on a signed-in form without leaving the page', function (
     $this->flushHeaders()->actingAs($user)->post(route('credits.store'), ['pack' => 5])->assertTooManyRequests();
 });
 
+it('says minutes when the wait is long, as on Forgot password', function () use ($fromTheApp) {
+    $this->freezeTime();
+    foreach (range(1, 5) as $n) {
+        $this->post(route('password.email'), ['email' => "person{$n}@example.com"]);
+    }
+
+    $this->from(route('password.request'))->withHeaders($fromTheApp)
+        ->post(route('password.email'), ['email' => 'person6@example.com'])
+        ->assertRedirect(route('password.request'))
+        ->assertInertiaFlash('toast.message', 'Too many attempts. Please try again in 60 minutes.');
+});
+
 it('turns an expired form into a message instead of a bare 419', function () use ($fromTheApp) {
     Route::post('/_test/expired', fn () => abort(419))->middleware('web');
 
@@ -69,6 +82,32 @@ it('says an expired or cut-short image link has expired, instead of that the pag
     $this->get($url)
         ->assertForbidden()
         ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 403)->where('reason', 'expired_link'));
+});
+
+it('says an email confirmation link has expired, not that the page is for admins', function () {
+    $user = User::factory()->unverified()->create();
+    $link = URL::temporarySignedRoute('verification.verify', now()->subMinute(), [
+        'id' => $user->id,
+        'hash' => sha1($user->email),
+    ]);
+
+    $this->actingAs($user)->get($link)
+        ->assertForbidden()
+        ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 403)->where('reason', 'expired_confirmation_link'));
+    expect($user->fresh()->hasVerifiedEmail())->toBeFalse();
+});
+
+it('says an email confirmation link belongs to another account, when opened while signed in as someone else', function () {
+    $owner = User::factory()->unverified()->create();
+    $link = URL::temporarySignedRoute('verification.verify', now()->addHour(), [
+        'id' => $owner->id,
+        'hash' => sha1($owner->email),
+    ]);
+
+    $this->actingAs(User::factory()->unverified()->create())->get($link)
+        ->assertForbidden()
+        ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 403)->where('reason', 'other_account_link'));
+    expect($owner->fresh()->hasVerifiedEmail())->toBeFalse();
 });
 
 it('shows a missing page inside the app', function () {

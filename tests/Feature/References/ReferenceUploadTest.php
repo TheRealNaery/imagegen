@@ -312,8 +312,10 @@ it('needs a signed-in user', function () {
     expect(ReferenceUpload::count())->toBe(0);
 });
 
-it('does not need a verified email, like the rest of the app', function () use ($asJson) {
+it('needs a confirmed email, like the rest of the app', function () use ($asJson) {
     $this->actingAs(User::factory()->unverified()->create())
         ->post(route('references.store'), ['image' => Images::upload(Images::png(16, 16), 'style.png')], $asJson)
-        ->assertCreated();
+        ->assertForbidden();
+
+    expect(ReferenceUpload::count())->toBe(0);
 });

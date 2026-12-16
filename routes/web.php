@@ -8,10 +8,12 @@ use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
 
-// Signed-in only. Email verification is not required: this demo sends no mail.
+// Signed-in with a confirmed email. Until the link in the sign-up email is opened, pages
+// send the person to "check your email" (and JSON requests get 403); Profile stays open
+// in routes/settings.php, so a mistyped address can be fixed.
 // Each rate limit is named: without a name, every throttled route shares one count per
 // user, and estimating while typing would use up Generate.
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [GenerationController::class, 'index'])->name('dashboard');
     Route::post('generations', [GenerationController::class, 'store'])
         ->middleware('throttle:20,1,generations')

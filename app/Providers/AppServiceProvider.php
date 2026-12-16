@@ -7,6 +7,7 @@ use App\Pixelforge\PixelforgeClient;
 use App\Pixelforge\WebhookSignature;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Exceptions\InvalidSignatureException;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,7 @@ use Illuminate\Validation\Rules\Password;
 use Inertia\ExceptionResponse;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -75,7 +77,7 @@ class AppServiceProvider extends ServiceProvider
      * - A form submitted in the app that hits a rate limit (429) or an expired session
      *   (419) stays on its page with a message.
      * - 403, 404 and 429 pages, and 500 and 503 when debugging is off, render the Error page.
-     *   An expired signed link says so, instead of calling the page admin-only.
+     *   A 403 that is not about who may see the page says what it is (forbiddenReason).
      * - Webhooks and other JSON callers keep Laravel's JSON errors.
      */
     protected function configureErrorPages(): void
@@ -90,9 +92,7 @@ class AppServiceProvider extends ServiceProvider
 
             if (in_array($status, [419, 429], true) && $request->hasHeader('X-Inertia') && ! $request->isMethod('GET')) {
                 Inertia::flash('toast', ['type' => 'error', 'message' => $status === 429
-                    ? __('Too many attempts. Please try again in :seconds seconds.', [
-                        'seconds' => (int) ($error->response->headers->get('Retry-After') ?? 60),
-                    ])
+                    ? $this->tryAgainIn((int) ($error->response->headers->get('Retry-After') ?? 60))
                     : __('This page expired. Please try again.')]);
 
                 return back();
@@ -101,14 +101,36 @@ class AppServiceProvider extends ServiceProvider
             if (in_array($status, [403, 404, 429], true) || (in_array($status, [500, 503], true) && ! config('app.debug'))) {
                 return $error->render('Error', [
                     'status' => $status,
-                    // A signed link (an uploaded image's) that has expired or was copied
-                    // short is a 403 too, but not one about who may see the page.
-                    'reason' => $error->exception instanceof InvalidSignatureException ? 'expired_link' : null,
+                    'reason' => $status === 403 ? $this->forbiddenReason($request, $error->exception) : null,
                 ])->withSharedData();
             }
 
             return null;
         });
+    }
+
+    /**
+     * Some 403s are not about who may see the page: a signed link that has expired or was
+     * copied short (an uploaded image's, or an email confirmation's), and a confirmation
+     * link opened while signed in as a different account than the one it confirms.
+     */
+    private function forbiddenReason(Request $request, Throwable $exception): ?string
+    {
+        $confirming = $request->routeIs('verification.verify');
+
+        return match (true) {
+            $exception instanceof InvalidSignatureException => $confirming ? 'expired_confirmation_link' : 'expired_link',
+            $confirming => 'other_account_link',
+            default => null,
+        };
+    }
+
+    /** "60 seconds" reads well, "3540 seconds" does not: long waits are given in minutes. */
+    private function tryAgainIn(int $seconds): string
+    {
+        return $seconds > 90
+            ? __('Too many attempts. Please try again in :minutes minutes.', ['minutes' => (int) ceil($seconds / 60)])
+            : __('Too many attempts. Please try again in :seconds seconds.', ['seconds' => $seconds]);
     }
 
     /**

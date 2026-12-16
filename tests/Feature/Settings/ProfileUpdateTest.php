@@ -3,7 +3,9 @@
 namespace Tests\Feature\Settings;
 
 use App\Models\User;
+use App\Notifications\VerifyEmailQueued;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class ProfileUpdateTest extends TestCase
@@ -102,6 +104,45 @@ class ProfileUpdateTest extends TestCase
             ->assertRedirect(route('profile.edit'));
 
         $this->assertNotNull($user->refresh()->email_verified_at);
+    }
+
+    public function test_a_changed_email_is_sent_a_verification_email()
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+
+        $this
+            ->actingAs($user)
+            ->patch(route('profile.update'), [
+                'name' => $user->name,
+                'email' => 'new-address@example.com',
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertInertiaFlash('toast.message', 'Profile updated. Open the link we emailed to your new address to confirm it.');
+
+        Notification::assertSentToTimes($user, VerifyEmailQueued::class, 1);
+        Notification::assertSentTo(
+            $user,
+            VerifyEmailQueued::class,
+            fn ($notification, array $channels, User $notifiable) => $notifiable->email === 'new-address@example.com',
+        );
+        $this->assertFalse($user->refresh()->hasVerifiedEmail());
+    }
+
+    public function test_an_unchanged_email_is_sent_nothing()
+    {
+        Notification::fake();
+        $user = User::factory()->create();
+
+        $this
+            ->actingAs($user)
+            ->patch(route('profile.update'), [
+                'name' => 'A New Name',
+                'email' => $user->email,
+            ])
+            ->assertSessionHasNoErrors();
+
+        Notification::assertNothingSent();
     }
 
     public function test_user_can_delete_their_account()

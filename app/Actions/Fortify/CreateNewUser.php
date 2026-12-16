@@ -15,9 +15,10 @@ class CreateNewUser implements CreatesNewUsers
     use PasswordValidationRules, ProfileValidationRules;
 
     /*
-     * New accounts per network (IP address). Sign-up is open and needs no email, so
+     * New accounts per network (IP address). Sign-up is open to anyone with an inbox, so
      * without a limit one person could make accounts by the dozen, for example to fill
-     * the shared upload storage. Generous enough for an office of reviewers.
+     * the shared upload storage or send confirmation emails in bulk. Generous enough for
+     * an office of reviewers.
      */
     public const int SIGN_UPS_PER_HOUR = 5;
 
@@ -26,9 +27,8 @@ class CreateNewUser implements CreatesNewUsers
     /**
      * Validate and create a newly registered user.
      *
-     * The account counts as verified from the start. This site sends no email, so a
-     * verification link would only reach the log, and an unverified account could
-     * never open its security settings or delete itself.
+     * The account starts unconfirmed. Fortify's Registered event then emails a link
+     * (VerifyEmailQueued), and the app stays shut until it is opened: see routes/web.php.
      *
      * @param  array<string, string>  $input
      */
@@ -41,12 +41,11 @@ class CreateNewUser implements CreatesNewUsers
             'password' => $this->passwordRules(),
         ])->validate();
 
-        $user = new User([
+        $user = User::query()->create([
             'name' => $input['name'],
             'email' => $input['email'],
             'password' => $input['password'],
         ]);
-        $user->forceFill(['email_verified_at' => now()])->save();
 
         // Only accounts actually made count, not forms that failed validation.
         foreach ($this->limits() as $key => [, $seconds]) {

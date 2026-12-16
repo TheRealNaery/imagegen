@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { Head, Link, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     Link2Off,
     Lock,
+    LogOut,
+    MailX,
     RotateCw,
     SearchX,
     Timer,
     TriangleAlert,
+    UserX,
     Wrench,
 } from '@lucide/vue';
 import type { Component } from 'vue';
@@ -15,12 +18,19 @@ import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
-import { dashboard, home, login } from '@/routes';
+import { dashboard, home, login, logout } from '@/routes';
+import { notice as verificationNotice } from '@/routes/verification';
 
 const props = defineProps<{
     status: number;
-    // Set when a 403 comes from a signed link (an uploaded image's) that has expired.
-    reason?: 'expired_link' | null;
+    // Set when a 403 is not about who may see the page: an expired signed link (an
+    // uploaded image's, or an email confirmation's), or a confirmation link opened while
+    // signed in as a different account.
+    reason?:
+        | 'expired_link'
+        | 'expired_confirmation_link'
+        | 'other_account_link'
+        | null;
 }>();
 
 const page = usePage();
@@ -36,6 +46,22 @@ const copy = computed<Copy>(() => {
             text: signedIn.value
                 ? 'Links to uploaded images work for 24 hours, and only when copied in full. Upload the image again on Generate to get a new link.'
                 : 'Links to uploaded images work for 24 hours, and only when copied in full. Whoever uploaded it can upload it again for a new link.',
+        };
+    }
+
+    if (props.reason === 'expired_confirmation_link') {
+        return {
+            icon: MailX,
+            title: 'This confirmation link has expired',
+            text: 'Links to confirm your email work for 60 minutes. Ask for a new one on the next page, then open the newest email.',
+        };
+    }
+
+    if (props.reason === 'other_account_link') {
+        return {
+            icon: UserX,
+            title: 'This link is for another account',
+            text: 'It confirms the email of a different account from the one signed in here. Log out, then open the link again and sign in as that account.',
         };
     }
 
@@ -97,6 +123,21 @@ const actions = computed<Action[]>(() => {
         icon: ArrowLeft,
         run: () => window.history.back(),
     };
+
+    if (props.reason === 'expired_confirmation_link') {
+        return [{ label: 'Get a new link', href: verificationNotice().url }];
+    }
+
+    if (props.reason === 'other_account_link') {
+        return [
+            {
+                label: 'Log out',
+                icon: LogOut,
+                run: () => router.post(logout().url),
+            },
+            { label: 'Go to Generate', href: dashboard().url },
+        ];
+    }
 
     if (signedIn.value) {
         const generate: Action = {

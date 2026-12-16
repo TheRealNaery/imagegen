@@ -21,8 +21,11 @@ when a user can't afford it.
    so it also sees the **Report** page. It has about $9.80 of test credits left
    after six example images, one for each test keyword below, so the history and
    the report already show successes, free failures and a matching day.
-   You can also register your own account (no email verification). It starts at
-   $0.00: use **Credits → Add test credits**, a fake checkout that takes no payment.
+   You can also register your own account with a real email address. Imagegen
+   emails you a link to confirm it (check spam if it doesn't arrive in a minute),
+   and the app opens once you click it. The account starts at $0.00: use
+   **Credits → Add test credits**, a fake checkout that takes no payment.
+   **Forgot password** on the sign-in page emails a reset link the same way.
 2. **Generate.** As you type, the right-hand panel shows the cheapest and dearest
    price, with the tokens and rates behind it. The button says the most it can
    cost. That maximum is held from your balance until the image finishes; then you

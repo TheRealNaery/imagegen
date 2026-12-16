@@ -8,6 +8,7 @@ use App\Http\Responses\RegisterResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -34,6 +35,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();
+        $this->limitForgotPassword();
     }
 
     /**
@@ -97,6 +99,45 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by(
                 ($request->input('credential.id') ?: $request->session()->getId()).'|'.$request->ip(),
             );
+        });
+
+        // The emails go out through a mail account shared with other apps on the same host,
+        // so the forms that send them are limited: nobody may use them to send mail in bulk.
+        RateLimiter::for('password-reset-emails', function (Request $request) {
+            $email = $request->input(Fortify::email());
+
+            return [
+                Limit::perHour(5)->by('network|'.$request->ip()),
+                Limit::perHour(3)->by('address|'.(is_string($email) ? Str::lower($email) : '')),
+            ];
+        });
+
+        // Fortify gives sending a confirmation email and opening its link one limiter, so
+        // each gets its own key: opening links never uses up the emails, nor the reverse.
+        RateLimiter::for('verification', function (Request $request) {
+            $who = $request->user()?->getAuthIdentifier() ?? $request->ip();
+
+            return $request->routeIs('verification.send')
+                ? Limit::perHour(5)->by("send|{$who}")
+                : Limit::perMinute(6)->by("open|{$who}");
+        });
+    }
+
+    /**
+     * Fortify's Forgot password route has no rate limit and no setting for one, so add
+     * it once every route is loaded. `route:cache` boots the app the same way, so the
+     * cached routes carry it too; with cached routes the route already has it.
+     */
+    private function limitForgotPassword(): void
+    {
+        $this->app->booted(function () {
+            $routes = Route::getRoutes();
+            $routes->refreshNameLookups();
+            $route = $routes->getByName('password.email');
+
+            if ($route !== null && ! in_array('throttle:password-reset-emails', $route->middleware(), true)) {
+                $route->middleware('throttle:password-reset-emails');
+            }
         });
     }
 }

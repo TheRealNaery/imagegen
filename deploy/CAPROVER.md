@@ -6,7 +6,7 @@ one image, and its own Postgres.
 | App                  | Image                        | Memory cap | Job                                                                       |
 | -------------------- | ---------------------------- | ---------- | ------------------------------------------------------------------------- |
 | `imagegen`           | built (`captain-definition`) | 512 MB     | nginx + php-fpm on :8080, migrates on boot, serves `imagegen.aplikasi.cc` |
-| `imagegen-worker`    | built                        | 256 MB     | `php artisan queue:work`: submits generations to Pixelforge               |
+| `imagegen-worker`    | built                        | 256 MB     | `php artisan queue:work`: submits generations to Pixelforge, sends email  |
 | `imagegen-scheduler` | built                        | 192 MB     | `php artisan schedule:work`: the reconciler, every minute                 |
 | `imagegen-db`        | `postgres:17-alpine`         | 384 MB     | its own volume, no host ports                                             |
 
@@ -170,6 +170,24 @@ PIXELFORGE_WEBHOOK_SECRET=<the deployed key's whsec_ secret>
 
 plus `MIGRATE_ON_BOOT=false` on the worker and scheduler.
 
+Email (sign-up confirmation and password reset) on `imagegen` and `imagegen-worker`.
+The web app queues each email and the worker sends it, so both need these; the
+scheduler sends none:
+
+```
+MAIL_MAILER=smtp
+MAIL_HOST=mail.smtp2go.com
+MAIL_PORT=2525
+MAIL_USERNAME=<SMTP2GO username, from the launch folder>
+MAIL_PASSWORD=<SMTP2GO password, from the launch folder>
+MAIL_FROM_ADDRESS=imagegen@aplikasi.cc
+MAIL_FROM_NAME=Imagegen
+```
+
+Changing env values through the CLI (`caprover api -t /user/apps/appDefinitions/update`)
+replaces the app's whole definition: send back the full definition you fetched, with
+only `envVars` changed, or the override (networks, memory cap) is lost.
+
 `TRUSTED_PROXIES` is `captain-overlay-network`'s subnet (`docker network inspect
 captain-overlay-network`), which captain-nginx proxies from. Trusting only that
 range keeps URLs https and stops a client from choosing its own IP with a forged
@@ -209,8 +227,13 @@ range keeps URLs https and stops a client from choosing its own IP with a forged
 
 ## Checks after a deploy
 
+Deploy `imagegen-worker` before `imagegen` when a change adds a queued job or email:
+otherwise the old worker picks up jobs it has no class for, and they fail.
+
 ```bash
 curl -sI https://imagegen.aplikasi.cc/up                      # 200
+docker exec -u www-data "$C" php artisan route:list --name=password.email -v  # shows throttle:password-reset-emails
+docker exec -u www-data "$C" php artisan queue:failed                         # no failed jobs
 docker exec -u www-data "$C" php artisan pixelforge:usage-check  # ALL DAYS MATCH
 docker exec -u www-data "$C" php artisan tinker --execute \
   'dump(App\Models\WebhookEvent::query()->selectRaw("type, outcome, count(*)")->groupBy("type","outcome")->get()->toArray());'

@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\User;
+use App\Notifications\VerifyEmailQueued;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia as Assert;
 
 /** Sign up the way a visitor does, through Fortify's own registration route. */
 function registerThroughTheForm(): User
@@ -16,18 +18,32 @@ function registerThroughTheForm(): User
     return User::query()->where('email', 'tester1@example.com')->firstOrFail();
 }
 
-it('counts a new account as verified, because this site sends no email', function () {
+it('sends a new account a verification email, and opens the app once it is confirmed', function () {
     Notification::fake();
 
     $user = registerThroughTheForm();
 
-    expect($user->hasVerifiedEmail())->toBeTrue();
-    // A verification link would only reach the log, never the person.
-    Notification::assertNothingSent();
+    expect($user->hasVerifiedEmail())->toBeFalse();
+    Notification::assertSentToTimes($user, VerifyEmailQueued::class, 1);
+
+    // Until then, every app page sends them to "check your email".
+    $this->get(route('dashboard'))->assertRedirect(route('verification.notice'));
+    $this->get(route('verification.notice'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('auth/VerifyEmail'));
+
+    // The link in the email confirms the address and goes back to the page they tried: Generate.
+    $link = Notification::sent($user, VerifyEmailQueued::class)->first()->toMail($user)->actionUrl;
+    $this->get($link)->assertRedirect(route('dashboard'));
+
+    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
+    $this->get(route('dashboard'))->assertOk();
 });
 
 it('lets a new account open its security settings and delete itself', function () {
     $user = registerThroughTheForm();
+    $user->markEmailAsVerified(); // as the link in its verification email does
+    $this->actingAs($user);
 
     $this->withSession(['auth.password_confirmed_at' => time()])
         ->get(route('security.edit'))
@@ -51,7 +67,7 @@ it('sends a new account to Generate, not to an admin page it tried to open while
 });
 
 it('limits new accounts from one network to 5 an hour and 10 a day', function () {
-    // Sign-up is open and needs no email, so without a limit one person could make
+    // Sign-up is open to anyone with an inbox, so without a limit one person could make
     // accounts by the dozen, for example to fill the shared upload storage.
     $this->freezeTime();
     $signUp = function (int $n, string $ip = '203.0.113.7') {
