@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\SendPasswordResetLink;
 use App\Models\User;
 use App\Notifications\ResetPasswordQueued;
 use App\Notifications\VerifyEmailQueued;
@@ -26,7 +27,9 @@ it('sends the confirmation email from the worker, trying 3 times', function () u
 });
 
 it('sends the password reset email from the worker, trying 3 times', function () use ($queuedWithRetries) {
-    Queue::fake();
+    // Forgot password only queues the lookup (see ForgotPasswordAnswerTest); let it run,
+    // so the email it queues in turn can be checked.
+    Queue::fakeExcept(SendPasswordResetLink::class);
     $user = User::factory()->create();
 
     $this->post(route('password.email'), ['email' => $user->email])->assertSessionHasNoErrors();

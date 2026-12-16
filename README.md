@@ -25,7 +25,9 @@ when a user can't afford it.
    emails you a link to confirm it (check spam if it doesn't arrive in a minute),
    and the app opens once you click it. The account starts at $0.00: use
    **Credits → Add test credits**, a fake checkout that takes no payment.
-   **Forgot password** on the sign-in page emails a reset link the same way.
+   **Forgot password** on the sign-in page emails a reset link the same way. It
+   gives every address the same answer, so it can't be used to find out who has
+   an account here.
 2. **Generate.** As you type, the right-hand panel shows the cheapest and dearest
    price, with the tokens and rates behind it. The button says the most it can
    cost. That maximum is held from your balance until the image finishes; then you

@@ -248,8 +248,18 @@ Only admins (`users.is_admin`) can open it; everyone else gets 403.
   are limited: Forgot password to 5 emails an hour per network and 3 per address,
   confirmation emails to 5 an hour per account, and opening confirmation links to 6 a
   minute, each counted apart. Fortify's Forgot password route has no limit and no
-  setting for one, so `FortifyServiceProvider::limitForgotPassword` adds it once the
-  routes load; the route cache built at each container start carries it too.
+  setting for one, so `FortifyServiceProvider::configureForgotPassword` adds it once
+  the routes load; the route cache built at each container start carries it too.
+- **Forgot password doesn't say who has an account.** Fortify's own answer did: "We
+  can't find a user with that email address" for an unknown one, "Please wait before
+  retrying" for a real one asked twice in a minute, and a real one took about 0.2 s
+  longer, because making the link hashes a token with bcrypt. The same hook now points
+  the route at `Auth\PasswordResetLinkController`, which queues
+  `SendPasswordResetLink` and answers every valid address with the same sentence at
+  once; the worker looks the account up afterwards and sends nothing for an unknown
+  one. The address is encrypted while it waits in the queue. Sign-up still says when
+  an address is taken, as almost every site does; hiding that too would mean emailing
+  the owner instead of answering, which is out of scope here.
 - Each user sees only their own generations and ledger.
 - **Errors look like the app.** Inertia shows any response that isn't an Inertia page
   raw in a pop-up, so a rate limit or a forbidden page used to appear as Laravel's bare

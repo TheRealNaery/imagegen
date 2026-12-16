@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Responses\RegisterResponse;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -35,7 +36,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();
-        $this->limitForgotPassword();
+        $this->configureForgotPassword();
     }
 
     /**
@@ -124,20 +125,28 @@ class FortifyServiceProvider extends ServiceProvider
     }
 
     /**
-     * Fortify's Forgot password route has no rate limit and no setting for one, so add
-     * it once every route is loaded. `route:cache` boots the app the same way, so the
-     * cached routes carry it too; with cached routes the route already has it.
+     * Fortify's Forgot password route has no rate limit and no setting for one, and its
+     * answer says whether the address has an account. So once every route is loaded, add
+     * the limit and point the route at our own action, which answers the same for every
+     * address. `route:cache` boots the app the same way, so the cached routes carry both;
+     * with cached routes the route already has them.
      */
-    private function limitForgotPassword(): void
+    private function configureForgotPassword(): void
     {
         $this->app->booted(function () {
             $routes = Route::getRoutes();
             $routes->refreshNameLookups();
             $route = $routes->getByName('password.email');
 
-            if ($route !== null && ! in_array('throttle:password-reset-emails', $route->middleware(), true)) {
+            if ($route === null) {
+                return;
+            }
+
+            if (! in_array('throttle:password-reset-emails', $route->middleware(), true)) {
                 $route->middleware('throttle:password-reset-emails');
             }
+
+            $route->uses([PasswordResetLinkController::class, 'store']);
         });
     }
 }
