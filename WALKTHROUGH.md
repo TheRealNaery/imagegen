@@ -235,8 +235,11 @@ Only admins (`users.is_admin`) can open it; everyone else gets 403.
 
 ## 10. Security
 
-- Accounts come from the starter kit (Fortify). Email verification is off: this demo
-  sends no mail.
+- Accounts come from the starter kit (Fortify). This demo sends no mail, so a new
+  account counts as verified from sign-up (`CreateNewUser`). Otherwise the
+  verification link would only reach the log, and the account could never open its
+  security settings or delete itself. Changing the email later still marks it
+  unverified, as in the starter kit.
 - Each user sees only their own generations and ledger.
 - **Deleting an account keeps its billing records.** Pixelforge still bills for what
   it made, including images in flight when the account went, so the report must keep
