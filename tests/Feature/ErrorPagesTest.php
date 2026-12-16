@@ -1,0 +1,79 @@
+<?php
+
+use App\Models\CreditTransaction;
+use App\Models\User;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
+use Inertia\Support\SessionKey;
+use Inertia\Testing\AssertableInertia as Assert;
+
+// Inertia sends this header with every visit and form submit made inside the app. Without
+// handling, it shows any error response that is not an Inertia page raw in a pop-up.
+$fromTheApp = ['X-Inertia' => 'true'];
+
+it('keeps a rate-limited sign-in on the form and says when to try again', function () use ($fromTheApp) {
+    $user = User::factory()->create();
+    RateLimiter::increment(md5('login'.implode('|', [$user->email, '127.0.0.1'])), amount: 5);
+
+    $response = $this->from(route('login'))->withHeaders($fromTheApp)
+        ->post(route('login.store'), ['email' => $user->email, 'password' => 'wrong-password']);
+
+    $response->assertRedirect(route('login'))->assertInertiaFlash('toast.type', 'error');
+    expect(session(SessionKey::FLASH_DATA)['toast']['message'])
+        ->toMatch('/^Too many attempts\. Please try again in \d+ seconds\.$/');
+    $this->assertGuest();
+});
+
+it('stops at the limit on a signed-in form without leaving the page', function () use ($fromTheApp) {
+    $user = User::factory()->create();
+    foreach (range(1, 10) as $ignored) {
+        $this->actingAs($user)->post(route('credits.store'), ['pack' => 5])->assertRedirect();
+    }
+
+    $this->actingAs($user)->from(route('credits.index'))->withHeaders($fromTheApp)
+        ->post(route('credits.store'), ['pack' => 5])
+        ->assertRedirect(route('credits.index'))
+        ->assertInertiaFlash('toast.type', 'error');
+
+    expect(CreditTransaction::query()->where('user_id', $user->id)->count())->toBe(10);
+    // A request from outside the app still gets the plain 429.
+    $this->flushHeaders()->actingAs($user)->post(route('credits.store'), ['pack' => 5])->assertTooManyRequests();
+});
+
+it('turns an expired form into a message instead of a bare 419', function () use ($fromTheApp) {
+    Route::post('/_test/expired', fn () => abort(419))->middleware('web');
+
+    $this->from(route('home'))->withHeaders($fromTheApp)
+        ->post('/_test/expired')
+        ->assertRedirect(route('home'))
+        ->assertInertiaFlash('toast.message', 'This page expired. Please try again.');
+});
+
+it('shows a forbidden page inside the app', function () {
+    $this->actingAs(User::factory()->create())
+        ->get(route('admin.report'))
+        ->assertForbidden()
+        ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 403));
+});
+
+it('shows a missing page inside the app', function () {
+    $this->get('/no-such-page')
+        ->assertNotFound()
+        ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 404));
+});
+
+it('shows a server error page inside the app when debugging is off', function () {
+    config(['app.debug' => false]);
+    Route::get('/_test/broken', fn () => throw new RuntimeException('Broken on purpose'))->middleware('web');
+
+    $this->get('/_test/broken')
+        ->assertStatus(500)
+        ->assertInertia(fn (Assert $page) => $page->component('Error')->where('status', 500));
+});
+
+it('keeps JSON errors for JSON callers', function () {
+    $this->actingAs(User::factory()->create())
+        ->getJson(route('admin.report'))
+        ->assertForbidden()
+        ->assertJsonStructure(['message']);
+});

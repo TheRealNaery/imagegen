@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Inertia\ExceptionResponse;
+use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\Response;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -45,6 +48,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('view-admin-report', fn (User $user): bool => $user->is_admin);
 
         $this->trustProxies();
+
+        $this->configureErrorPages();
     }
 
     /**
@@ -59,6 +64,44 @@ class AppServiceProvider extends ServiceProvider
         if (is_string($proxies) && trim($proxies) !== '') {
             TrustProxies::at(array_values(array_filter(array_map('trim', explode(',', $proxies)))));
         }
+    }
+
+    /**
+     * Errors inside the app look like the app. Inertia shows any response that is not an
+     * Inertia page raw in a pop-up, so without this a rate limit, an expired form or a
+     * forbidden page appeared as Laravel's bare error page over the screen.
+     *
+     * - A form submitted in the app that hits a rate limit (429) or an expired session
+     *   (419) stays on its page with a message.
+     * - 403, 404 and 429 pages, and 500 and 503 when debugging is off, render the Error page.
+     * - Webhooks and other JSON callers keep Laravel's JSON errors.
+     */
+    protected function configureErrorPages(): void
+    {
+        Inertia::handleExceptionsUsing(function (ExceptionResponse $error): ExceptionResponse|Response|null {
+            $request = $error->request;
+            $status = $error->statusCode();
+
+            if ($request->expectsJson() || $request->is('api/*', 'webhooks/*')) {
+                return null;
+            }
+
+            if (in_array($status, [419, 429], true) && $request->hasHeader('X-Inertia') && ! $request->isMethod('GET')) {
+                Inertia::flash('toast', ['type' => 'error', 'message' => $status === 429
+                    ? __('Too many attempts. Please try again in :seconds seconds.', [
+                        'seconds' => (int) ($error->response->headers->get('Retry-After') ?? 60),
+                    ])
+                    : __('This page expired. Please try again.')]);
+
+                return back();
+            }
+
+            if (in_array($status, [403, 404, 429], true) || (in_array($status, [500, 503], true) && ! config('app.debug'))) {
+                return $error->render('Error', ['status' => $status])->withSharedData();
+            }
+
+            return null;
+        });
     }
 
     /**

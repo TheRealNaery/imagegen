@@ -241,6 +241,12 @@ Only admins (`users.is_admin`) can open it; everyone else gets 403.
   security settings or delete itself. Changing the email later still marks it
   unverified, as in the starter kit.
 - Each user sees only their own generations and ledger.
+- **Errors look like the app.** Inertia shows any response that isn't an Inertia page
+  raw in a pop-up, so a rate limit or a forbidden page used to appear as Laravel's bare
+  error page. A form that hits a rate limit (429) or an expired session (419) now
+  stays on its page with a message saying when to try again. 403, 404 and 429 pages
+  (and 500 and 503 in production) render an app-styled Error page, and webhooks and
+  other JSON callers keep JSON errors (`AppServiceProvider::configureErrorPages`).
 - **Deleting an account keeps its billing records.** Pixelforge still bills for what
   it made, including images in flight when the account went, so the report must keep
   seeing them. The account is anonymised instead: name, email, password, two-factor
