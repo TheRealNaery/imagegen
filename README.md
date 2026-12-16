@@ -18,7 +18,9 @@ when a user can't afford it.
 ## Trying it as a reviewer
 
 1. **Sign in** with the reviewer account from the application form. It is an admin,
-   so it also sees the **Report** page, and it starts with $10.00 of test credits.
+   so it also sees the **Report** page. It has about $9.80 of test credits left
+   after six example images, one for each test keyword below, so the history and
+   the report already show successes, free failures and a matching day.
    You can also register your own account (no email verification). It starts at
    $0.00: use **Credits → Add test credits**, a fake checkout that takes no payment.
 2. **Generate.** As you type, the right-hand panel shows the cheapest and dearest
