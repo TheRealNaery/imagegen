@@ -250,6 +250,35 @@ it('caps uploads at 30 a day for each user, and in total', function () use ($asJ
         ->assertJsonValidationErrors(['image' => 'Uploads are full right now. Paste a link to the image instead.']);
 });
 
+it('gives each account 20 MB of uploads a day, so a few accounts cannot fill the storage', function () use ($asJson) {
+    $this->app->instance(StoreReferenceUpload::class, new StoreReferenceUpload(perUserStoredBytes: 2_000_000));
+    $user = User::factory()->create();
+    ReferenceUpload::factory()->for($user)->create(['data' => str_repeat('A', 2_000_000)]);
+    $upload = fn (User $as) => $this->actingAs($as)
+        ->post(route('references.store'), ['image' => Images::upload(Images::png(16, 16), 'style.png')], $asJson);
+
+    $upload($user)->assertUnprocessable()
+        ->assertJsonValidationErrors(['image' => "You've used your 2 MB of uploads for today. Paste a link instead, or try again tomorrow."]);
+    $upload(User::factory()->create())->assertCreated();
+
+    // Uploads more than a day old no longer count.
+    ReferenceUpload::query()->where('user_id', $user->id)->update(['created_at' => now()->subDay()->subMinute()]);
+    $upload($user)->assertCreated();
+});
+
+it('counts the new image itself against the budget', function () use ($asJson) {
+    $this->app->instance(StoreReferenceUpload::class, new StoreReferenceUpload(perUserStoredBytes: 2_000_000));
+    $user = User::factory()->create();
+    // Ten bytes under: the check before decoding lets it through, the one after refuses it.
+    ReferenceUpload::factory()->for($user)->create(['data' => str_repeat('A', 1_999_990)]);
+
+    $this->actingAs($user)
+        ->post(route('references.store'), ['image' => Images::upload(Images::png(16, 16), 'style.png')], $asJson)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['image' => "You've used your 2 MB of uploads for today. Paste a link instead, or try again tomorrow."]);
+    expect(ReferenceUpload::query()->where('user_id', $user->id)->count())->toBe(1);
+});
+
 it('can be switched off, leaving pasted links working', function () use ($asJson) {
     $user = User::factory()->withBalance(1_000_000_000)->create();
     $url = Images::uploadAs($this, $user);

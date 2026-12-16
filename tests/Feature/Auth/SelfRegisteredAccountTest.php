@@ -49,3 +49,34 @@ it('sends a new account to Generate, not to an admin page it tried to open while
 
     expect(session()->has('url.intended'))->toBeFalse();
 });
+
+it('limits new accounts from one network to 5 an hour and 10 a day', function () {
+    // Sign-up is open and needs no email, so without a limit one person could make
+    // accounts by the dozen, for example to fill the shared upload storage.
+    $this->freezeTime();
+    $signUp = function (int $n, string $ip = '203.0.113.7') {
+        $this->post(route('logout'));
+
+        return $this->withServerVariables(['REMOTE_ADDR' => $ip])->post(route('register.store'), [
+            'name' => "Tester {$n}",
+            'email' => "tester{$n}@example.com",
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ]);
+    };
+
+    foreach (range(1, 5) as $n) {
+        $signUp($n)->assertRedirect(route('dashboard', absolute: false));
+    }
+    $signUp(6)->assertSessionHasErrors(['email' => 'Too many new accounts from your network. Try again in 60 minutes.']);
+    // Another network is not affected.
+    $signUp(6, '198.51.100.2')->assertRedirect(route('dashboard', absolute: false));
+
+    $this->travel(61)->minutes();
+    foreach (range(7, 11) as $n) {
+        $signUp($n)->assertRedirect(route('dashboard', absolute: false));
+    }
+    $signUp(12)->assertSessionHasErrors(['email' => 'Too many new accounts from your network. Try again in about 23 hours.']);
+
+    expect(User::query()->count())->toBe(11);
+});

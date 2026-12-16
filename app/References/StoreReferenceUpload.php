@@ -23,6 +23,13 @@ final class StoreReferenceUpload
 
     public const int PER_USER_PER_DAY = 30;
 
+    /**
+     * Each account's uploads in the last 24 hours, counted as stored text. An ordinary image
+     * is a few hundred KB, so 30 of them still fit; the largest possible is about 1.3 MB.
+     * With the total cap, it takes 50 accounts in a day to fill the storage.
+     */
+    public const int PER_USER_STORED_BYTES = 20_000_000;
+
     /** All stored uploads together, counted as stored text (base64), so about 750 MB of images. */
     public const int MAX_STORED_BYTES = 1_000_000_000;
 
@@ -36,6 +43,7 @@ final class StoreReferenceUpload
 
     public function __construct(
         private readonly int $perUserPerDay = self::PER_USER_PER_DAY,
+        private readonly int $perUserStoredBytes = self::PER_USER_STORED_BYTES,
         private readonly int $maxStoredBytes = self::MAX_STORED_BYTES,
         private readonly int $decodeWaitSeconds = 10,
     ) {}
@@ -45,8 +53,8 @@ final class StoreReferenceUpload
      */
     public function handle(User $user, UploadedFile $file): ReferenceUpload
     {
-        // A cheap check first, so a user at the cap never costs a decode.
-        $this->ensureUnderDailyCap($user);
+        // A cheap check first, so a user at a cap never costs a decode.
+        $this->ensureUnderDailyCaps($user);
 
         try {
             [$data, $width, $height] = Cache::lock(self::DECODE_LOCK, 30)->block(
@@ -66,7 +74,7 @@ final class StoreReferenceUpload
         return DB::transaction(function () use ($user, $data, $width, $height) {
             // Lock the user so two uploads at the same moment cannot both slip under the cap.
             $locked = User::query()->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
-            $this->ensureUnderDailyCap($locked);
+            $this->ensureUnderDailyCaps($locked, strlen($data));
 
             if ($this->storedBytes() + strlen($data) > $this->maxStoredBytes) {
                 Log::warning('Reference uploads are at their storage cap; new uploads are refused.', [
@@ -86,11 +94,23 @@ final class StoreReferenceUpload
         });
     }
 
-    private function ensureUnderDailyCap(User $user): void
+    /** @param  int  $adding  the new upload's stored size, once it is known */
+    private function ensureUnderDailyCaps(User $user, int $adding = 0): void
     {
-        if ($user->referenceUploads()->where('created_at', '>', now()->subDay())->count() >= $this->perUserPerDay) {
+        $today = fn () => $user->referenceUploads()->where('created_at', '>', now()->subDay());
+
+        if ($today()->count() >= $this->perUserPerDay) {
             throw ValidationException::withMessages([
                 'image' => "You've uploaded {$this->perUserPerDay} images today. Paste a link instead, or try again tomorrow.",
+            ]);
+        }
+
+        // Before decoding the size is not known yet: count it as at least one byte.
+        if ((int) $today()->sum(DB::raw('octet_length(data)')) + max($adding, 1) > $this->perUserStoredBytes) {
+            $megabytes = intdiv($this->perUserStoredBytes, 1_000_000);
+
+            throw ValidationException::withMessages([
+                'image' => "You've used your {$megabytes} MB of uploads for today. Paste a link instead, or try again tomorrow.",
             ]);
         }
     }

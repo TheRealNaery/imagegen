@@ -260,6 +260,8 @@ Only admins (`users.is_admin`) can open it; everyone else gets 403.
 - Rate limits per user: 20 generations, 120 estimates and 10 credit purchases a minute.
   Each limit has its own name. Laravel's unnamed limits share one count per user, so
   the estimates sent while typing a prompt used to use up Generate's 20.
+- Sign-up is open and needs no email, so each network (IP address) can make 5 accounts
+  an hour and 10 a day. Enough for an office of reviewers; not enough to farm accounts.
 - CSRF on every web form; the webhook proves itself with its signature instead.
 - Inputs are validated at the edge: prompt up to 4,000 characters; size and quality
   from fixed lists; up to 4 reference URLs, http(s) only.
@@ -339,16 +341,17 @@ in a few minutes.
   once. A database backup taken in that day still holds them until the backup itself
   is deleted, and links appear in proxy access logs, though they stop working after
   24 hours.
-- Limits against abuse: 20 uploads a minute and 30 a day for each user, 1 GB stored
-  in total, and requests over 8 MB refused before PHP reads them. Decoding the largest
+- Limits against abuse: 20 uploads a minute, and 30 images or 20 MB a day, for each
+  user; 1 GB stored in total; and requests over 8 MB refused before PHP reads them. Decoding the largest
   image takes about 112 MB for half a second, so only one image decodes at a time
   across the app: parallel uploads queue for a few seconds instead of adding up past the
   container's 512 MB. The image link is limited to 60 requests a minute per visitor,
   and its signature is checked before the image is read.
-- One known gap: sign-up is open, so someone with about 26 accounts could fill the
-  1 GB cap and pause uploads for everyone for a day (pasted URLs keep working, and the
-  cap logs a warning). A real service would throttle sign-ups and give each account a
-  storage budget.
+- Sign-up is open, so the 1 GB cap must not be within reach of one person making
+  accounts. Each account gets 20 MB a day, so filling it takes 50 accounts, and one
+  network (IP address) can make only 5 accounts an hour and 10 a day. Filling the cap
+  would take five networks working for a day; if it happens, uploads pause, pasted URLs
+  keep working, and the cap logs a warning.
 
 Pixelforge's docs say it doesn't download reference images, so in this demo only the
 user's own browser opens the link, for the thumbnail. With a provider that does fetch
@@ -356,8 +359,8 @@ them, the same links work unchanged. In production I would keep the files in obj
 storage (S3 or R2) and use its presigned URLs; nothing else would change.
 
 The same check as section 12 was run on the new guards: removing the signature check,
-pruning too early, skipping the account clean-up or skipping the expiry check each
-made its test fail.
+pruning too early, skipping the account clean-up, skipping the expiry check, or
+dropping the per-account budget each made its test fail.
 
 **Switching it off.** Set `REFERENCE_UPLOADS=false` and restart. The upload button
 disappears, the upload routes answer 404, and pasted URLs work as before.
