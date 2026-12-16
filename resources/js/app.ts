@@ -5,7 +5,8 @@ import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+// The production image is built without a .env, so VITE_APP_NAME is empty there.
+const appName = import.meta.env.VITE_APP_NAME || 'Imagegen';
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
