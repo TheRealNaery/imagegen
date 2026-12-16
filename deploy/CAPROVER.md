@@ -46,13 +46,28 @@ one image, and its own Postgres.
 ## Service Update Overrides
 
 CapRover has no memory field; each limit goes in the app's override, and an
-override replaces rather than merges, so `Args`, `Healthcheck` and the limit go in
-ONE object.
+override replaces rather than merges, so `Args`, `Healthcheck`, the limit and the
+`Networks` list go in ONE object. Copy each block whole: an override pasted
+without its `Networks` list puts that app back on the shared overlay only.
+
+Since 2026-12-16 imagegen has its own overlay network, `imagegen-net`, like every
+product on this host (the shared `captain-overlay-network` is one /24 and ran out
+of addresses). The web app is on both networks, so `captain-nginx` still reaches
+it; the database, worker and scheduler are on `imagegen-net` only. `DB_HOST=imagegen-db`
+resolves on `imagegen-net` as before. A new app here gets the same from day one.
 
 `imagegen`:
 
 ```json
-{ "TaskTemplate": { "Resources": { "Limits": { "MemoryBytes": 536870912 } } } }
+{
+    "TaskTemplate": {
+        "Resources": { "Limits": { "MemoryBytes": 536870912 } },
+        "Networks": [
+            { "Target": "captain-overlay-network", "Aliases": ["srv-captain--imagegen"] },
+            { "Target": "imagegen-net", "Aliases": ["srv-captain--imagegen"] }
+        ]
+    }
+}
 ```
 
 `imagegen-worker` (no HTTP server, so the image's healthcheck is turned off):
@@ -61,16 +76,11 @@ ONE object.
 {
     "TaskTemplate": {
         "ContainerSpec": {
-            "Args": [
-                "php",
-                "artisan",
-                "queue:work",
-                "--sleep=1",
-                "--max-time=3600"
-            ],
+            "Args": ["php", "artisan", "queue:work", "--sleep=1", "--max-time=3600"],
             "Healthcheck": { "Test": ["NONE"] }
         },
-        "Resources": { "Limits": { "MemoryBytes": 268435456 } }
+        "Resources": { "Limits": { "MemoryBytes": 268435456 } },
+        "Networks": [{ "Target": "imagegen-net", "Aliases": ["srv-captain--imagegen-worker"] }]
     }
 }
 ```
@@ -84,15 +94,23 @@ ONE object.
             "Args": ["php", "artisan", "schedule:work"],
             "Healthcheck": { "Test": ["NONE"] }
         },
-        "Resources": { "Limits": { "MemoryBytes": 201326592 } }
+        "Resources": { "Limits": { "MemoryBytes": 201326592 } },
+        "Networks": [{ "Target": "imagegen-net", "Aliases": ["srv-captain--imagegen-scheduler"] }]
     }
 }
 ```
 
-`imagegen-db`:
+`imagegen-db` (its image is pinned to the digest it runs,
+`postgres@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67`,
+Postgres 17.12, so a restart cannot pull a newer `17-alpine` build):
 
 ```json
-{ "TaskTemplate": { "Resources": { "Limits": { "MemoryBytes": 402653184 } } } }
+{
+    "TaskTemplate": {
+        "Resources": { "Limits": { "MemoryBytes": 402653184 } },
+        "Networks": [{ "Target": "imagegen-net", "Aliases": ["srv-captain--imagegen-db"] }]
+    }
+}
 ```
 
 ## Environment
