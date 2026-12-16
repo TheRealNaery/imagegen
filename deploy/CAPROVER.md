@@ -63,7 +63,10 @@ resolves on `imagegen-net` as before. A new app here gets the same from day one.
     "TaskTemplate": {
         "Resources": { "Limits": { "MemoryBytes": 536870912 } },
         "Networks": [
-            { "Target": "captain-overlay-network", "Aliases": ["srv-captain--imagegen"] },
+            {
+                "Target": "captain-overlay-network",
+                "Aliases": ["srv-captain--imagegen"]
+            },
             { "Target": "imagegen-net", "Aliases": ["srv-captain--imagegen"] }
         ]
     }
@@ -76,11 +79,22 @@ resolves on `imagegen-net` as before. A new app here gets the same from day one.
 {
     "TaskTemplate": {
         "ContainerSpec": {
-            "Args": ["php", "artisan", "queue:work", "--sleep=1", "--max-time=3600"],
+            "Args": [
+                "php",
+                "artisan",
+                "queue:work",
+                "--sleep=1",
+                "--max-time=3600"
+            ],
             "Healthcheck": { "Test": ["NONE"] }
         },
         "Resources": { "Limits": { "MemoryBytes": 268435456 } },
-        "Networks": [{ "Target": "imagegen-net", "Aliases": ["srv-captain--imagegen-worker"] }]
+        "Networks": [
+            {
+                "Target": "imagegen-net",
+                "Aliases": ["srv-captain--imagegen-worker"]
+            }
+        ]
     }
 }
 ```
@@ -95,7 +109,12 @@ resolves on `imagegen-net` as before. A new app here gets the same from day one.
             "Healthcheck": { "Test": ["NONE"] }
         },
         "Resources": { "Limits": { "MemoryBytes": 201326592 } },
-        "Networks": [{ "Target": "imagegen-net", "Aliases": ["srv-captain--imagegen-scheduler"] }]
+        "Networks": [
+            {
+                "Target": "imagegen-net",
+                "Aliases": ["srv-captain--imagegen-scheduler"]
+            }
+        ]
     }
 }
 ```
@@ -108,7 +127,12 @@ Postgres 17.12, so a restart cannot pull a newer `17-alpine` build):
 {
     "TaskTemplate": {
         "Resources": { "Limits": { "MemoryBytes": 402653184 } },
-        "Networks": [{ "Target": "imagegen-net", "Aliases": ["srv-captain--imagegen-db"] }]
+        "Networks": [
+            {
+                "Target": "imagegen-net",
+                "Aliases": ["srv-captain--imagegen-db"]
+            }
+        ]
     }
 }
 ```
